@@ -115,4 +115,4 @@ the `ApiError` codes.
 ## Deployment notes to hand back to the owner at the end
 `NODE_ENV=production`; `CORS_ORIGIN` = the exact browser origin; `TRUST_PROXY` must count Next as a proxy hop when the browser goes through the rewrite (otherwise all users share one rate-limit bucket);
 `FRONTEND_URL`, `API_PUBLIC_URL`; real SMTP (`SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM`); first admin via `npm run seed:base` (never `npm run seed` in production); HTTPS only; the backend `Dockerfile`
-is untested and `/app/storage` must be a volume.
+has been built and health-checked, and `/app/storage` must be a volume.

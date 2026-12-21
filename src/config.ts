@@ -15,6 +15,9 @@ const EnvSchema = z.object({
   SESSION_TTL_DAYS: z.coerce.number().positive().default(7),
   SMTP_HOST: z.string().default("localhost"),
   SMTP_PORT: z.coerce.number().int().default(1025),
+  // Real providers need a login; leave both empty for Mailpit (no auth, no TLS)
+  SMTP_USER: z.string().default(""),
+  SMTP_PASS: z.string().default(""),
   MAIL_FROM: z.string().default("KnowledgeWave <no-reply@knowledgewave.dev>"),
   // Support inbox that receives contact-form messages
   CONTACT_TO: z.string().default("support@knowledgewave.dev"),

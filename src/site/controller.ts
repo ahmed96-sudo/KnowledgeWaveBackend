@@ -3,6 +3,7 @@ import { createCache } from "../lib/cache.js";
 import { sha256 } from "../lib/hash.js";
 import type { ContactInput } from "../schemas/user.js";
 import * as service from "./service.js";
+import { logError } from "../lib/log.js";
 
 /** The same message from the same sender within 10 minutes is sent once (a double click or a retry is not a second email). */
 export const recentContact = createCache({ ttlMs: 10 * 60_000, max: 1000 });
@@ -18,7 +19,7 @@ export async function contact(req: Request, res: Response) {
 
 export async function subscribe(req: Request, res: Response) {
   res.status(204).end(); // same answer whether or not the email was already subscribed
-  await service.subscribe((req.body as { email: string }).email).catch((e) => console.error("newsletter subscribe failed", e));
+  await service.subscribe((req.body as { email: string }).email).catch((e) => logError("newsletter subscribe failed", e, req.id));
 }
 
 const page = (heading: string, headingAr: string) => `<!doctype html>

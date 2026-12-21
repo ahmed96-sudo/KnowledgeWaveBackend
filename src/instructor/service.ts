@@ -12,6 +12,7 @@ import { uniqueSlug } from "../lib/slug.js";
 import { auth } from "../middleware/auth.js";
 import type { Course, CourseStatus } from "../schemas/course.js";
 import { INSTRUCTOR_SHARE, dailySeries, percent, round2, utcDay } from "./analytics.js";
+import { releaseUnusedAssets, uploadedAssetIds } from "../uploads/service.js";
 import { draftToCourse, validateDraft, type Draft, type Issue } from "./draft.js";
 
 const j = (v: unknown) => v as Prisma.InputJsonValue;
@@ -142,6 +143,8 @@ export async function saveCourse(actor: Actor, draft: Draft, opts: { slug?: stri
   await db.lesson.deleteMany({ where: { section: { courseId: course.id }, id: { notIn: lessonIds } } });
   await db.section.deleteMany({ where: { courseId: course.id, id: { notIn: sectionIds } } });
   await recountCourses(db, [course.instructorId, ...(existing ? [existing.instructorId] : [])]);
+  // videos this course used before and no course uses now are deleted (a soft delete elsewhere keeps them)
+  if (existing) await releaseUnusedAssets(db, uploadedAssetIds(existing));
 
   const saved = await db.course.findUniqueOrThrow({ where: { id: course.id }, include: courseInclude });
   return toCourse(saved, { includeQuiz: true });

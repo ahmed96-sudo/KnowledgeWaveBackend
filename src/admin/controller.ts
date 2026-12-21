@@ -1,4 +1,10 @@
 import type { Request, Response } from "express";
+import { setHintCookies } from "../auth/session.js";
+import { toUser } from "../auth/service.js";
+import { sha256 } from "../lib/hash.js";
+import { prisma } from "../lib/prisma.js";
+import { ApiError } from "../lib/errors.js";
+import { auth } from "../middleware/auth.js";
 import { idempotent } from "../idempotency/index.js";
 import type { Category } from "../schemas/course.js";
 import type { Coupon } from "../schemas/admin.js";
@@ -63,3 +69,24 @@ export const deleteQuestion = done((req) => s.deleteThread(p(req, "threadId")));
 
 export const audit = data(() => listAudit());
 export const revertEntry = data((req) => revert(ctx(req), p(req, "id"), !!body<{ force?: boolean } | undefined>(req)?.force));
+
+// ---------------------------------------------------------------- acting as someone
+
+/** Starts (or, with yourself as the target, ends) acting as another account. The target must be active. */
+export async function actAs(req: Request, res: Response) {
+  const a = auth(req);
+  const target = await prisma.user.findUnique({ where: { id: body<{ userId: string }>(req).userId } });
+  if (!target) throw new ApiError("notFound", "User not found");
+  if (target.deletedAt || target.bannedAt) throw new ApiError("invalid", "You cannot act as a deleted or banned account");
+  const self = target.id === a.realUser.id;
+  await prisma.session.update({ where: { id: sha256(a.sid) }, data: { actingAsUserId: self ? null : target.id } });
+  setHintCookies(res, target, !self);
+  res.json(toUser(target));
+}
+
+export async function exitActAs(req: Request, res: Response) {
+  const a = auth(req);
+  await prisma.session.update({ where: { id: sha256(a.sid) }, data: { actingAsUserId: null } });
+  setHintCookies(res, a.realUser, false);
+  res.json(toUser(a.realUser));
+}

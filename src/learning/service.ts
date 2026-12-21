@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS } from "./user-data.js";
 /**
  * Every learner action runs in ONE transaction that first takes a per-learner lock, so two tabs (or a retried
  * request) can never award the same XP, certificate or badge twice. `now` is injectable so the dev seed can backdate.
- * Phase 10b wraps this one function to audit what an admin does while acting as a learner.
+ * What an admin does while acting as a learner is audited by `auditWhenActing` (src/admin/acting-audit.ts) at the route.
  */
 export async function commit<T>(userId: string, now: Date, fn: (ctx: Ctx) => Promise<T>, settleWhen: (result: T) => boolean = () => true, outer?: Tx) {
   const run = async (tx: Tx) => {

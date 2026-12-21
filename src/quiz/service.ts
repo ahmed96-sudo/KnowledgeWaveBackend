@@ -2,15 +2,15 @@ import { loadCourse, commit, lessonsOf, requireEnrolled, xpEvent } from "../lear
 import { XP } from "../learning/gamification.js";
 import { ApiError } from "../lib/errors.js";
 import type { Localized } from "../lib/localized.js";
-import { prisma } from "../lib/prisma.js";
+import { prisma, type Tx } from "../lib/prisma.js";
 import type { Ctx } from "../learning/settle.js";
 import { gradeQuiz, normalizeAnswers, type QuizQuestion } from "./rules.js";
 
 /** The course's own quiz if the instructor wrote one, otherwise its category's question bank (possibly empty). */
-async function questionsFor(course: { quiz: unknown; categorySlug: string }): Promise<QuizQuestion[]> {
+async function questionsFor(course: { quiz: unknown; categorySlug: string }, db: Tx = prisma): Promise<QuizQuestion[]> {
   const own = course.quiz as QuizQuestion[] | null;
   if (own && own.length > 0) return own;
-  const bank = await prisma.quizBankQuestion.findMany({ where: { categorySlug: course.categorySlug }, orderBy: { position: "asc" } });
+  const bank = await db.quizBankQuestion.findMany({ where: { categorySlug: course.categorySlug }, orderBy: { position: "asc" } });
   return bank.map((b) => ({ id: b.id, q: b.q as Localized, options: b.options as Localized[], answer: b.answer }));
 }
 
@@ -30,9 +30,9 @@ export async function getQuiz(userId: string, slug: string) {
 }
 
 /** Grades on the server. XP: first pass 50 (+25 if perfect), any other attempt 5. */
-export async function submitAttempt(userId: string, slug: string, input: { answers: number[]; durationSec: number }, now = new Date()) {
-  const course = await loadCourse(slug);
-  const questions = await questionsFor(course);
+export async function submitAttempt(userId: string, slug: string, input: { answers: number[]; durationSec: number }, now = new Date(), tx?: Tx) {
+  const course = await loadCourse(slug, tx);
+  const questions = await questionsFor(course, tx);
   if (questions.length === 0) throw new ApiError("invalid", "This course has no quiz");
   const answers = normalizeAnswers(input.answers, questions.length);
   const result = gradeQuiz(questions, answers);
@@ -46,7 +46,7 @@ export async function submitAttempt(userId: string, slug: string, input: { answe
     const reward = result.passed && !alreadyPassed ? XP.quizPass + (result.perfect ? XP.quizPerfectBonus : 0) : XP.quizRetry;
     await xpEvent(ctx, "quiz", reward, row.id);
     return row;
-  });
+  }, undefined, tx);
 
   return {
     effects,

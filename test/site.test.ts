@@ -5,6 +5,7 @@ import { createApp } from "../src/app.js";
 import { config } from "../src/config.js";
 import { sendMail } from "../src/lib/mail.js";
 import { prisma } from "../src/lib/prisma.js";
+import { recentContact } from "../src/site/controller.js";
 import { resetDb } from "./helpers/db.js";
 import { H, sleep } from "./helpers/users.js";
 
@@ -17,6 +18,7 @@ const subscribe = (email: string) => request(app).post("/api/newsletter").set(H)
 beforeEach(async () => {
   await resetDb();
   vi.clearAllMocks();
+  recentContact.clear();
 });
 afterAll(() => prisma.$disconnect());
 
@@ -43,6 +45,25 @@ describe("contact", () => {
     expect(bad.status).toBe(422);
     expect(bad.body.error.details.map((d: { path: string }) => d.path).sort()).toEqual(["email", "message", "name"]);
     expect((await request(app).post("/api/contact").send({ name: "Amira", email: "a@example.com", message: "Long enough message." })).status).toBe(403);
+    expect(mail).not.toHaveBeenCalled();
+  });
+});
+
+describe("contact: protection against spam", () => {
+  const send = (message: string, email = "amira@example.com") => request(app).post("/api/contact").set(H).send({ name: "Amira", email, message });
+
+  it("the same message from the same sender is sent once; a different message or sender is sent", async () => {
+    expect([(await send("Please call me back.")).status, (await send("Please call me back.")).status]).toEqual([204, 204]);
+    expect(mail).toHaveBeenCalledTimes(1);
+    await send("A different question entirely.");
+    await send("Please call me back.", "someone-else@example.com");
+    expect(mail).toHaveBeenCalledTimes(3);
+  });
+
+  it("limits the size of every field", async () => {
+    for (const body of [{ name: "x".repeat(101), email: "a@example.com", message: "Long enough message." }, { name: "Amira", email: "a@example.com", message: "x".repeat(5001) }, { name: "Amira", email: `${"x".repeat(250)}@e.com`, message: "Long enough message." }]) {
+      expect((await request(app).post("/api/contact").set(H).send(body)).status).toBe(422);
+    }
     expect(mail).not.toHaveBeenCalled();
   });
 });

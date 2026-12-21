@@ -8,6 +8,9 @@ export const notFoundHandler: RequestHandler = (req, _res, next) => {
   next(new ApiError("notFound", `Route not found: ${req.method} ${req.path}`));
 };
 
+/** The JSON every error response carries. */
+export const errorBody = (e: ApiError) => ({ error: { code: e.code, message: e.message, details: e.details } });
+
 // Express recognises error handlers by their 4 arguments
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   let e: ApiError;
@@ -19,5 +22,5 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     if (!config.isTest) console.error(err);
     e = new ApiError("internal", "Internal server error");
   }
-  res.status(e.status).json({ error: { code: e.code, message: e.message, details: e.details } });
+  res.status(e.status).json(errorBody(e));
 };

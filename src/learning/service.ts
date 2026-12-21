@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS } from "./user-data.js";
 /**
  * Every learner action runs in ONE transaction that first takes a per-learner lock, so two tabs (or a retried
  * request) can never award the same XP, certificate or badge twice. `now` is injectable so the dev seed can backdate.
- * What an admin does while acting as a learner is audited by `auditWhenActing` (src/admin/acting-audit.ts) at the route.
+ * What an admin does while acting as a learner is audited in the same transaction by `withActingAudit` (src/admin/acting-audit.ts).
  */
 export async function commit<T>(userId: string, now: Date, fn: (ctx: Ctx) => Promise<T>, settleWhen: (result: T) => boolean = () => true, outer?: Tx) {
   const run = async (tx: Tx) => {
@@ -83,8 +83,8 @@ export async function enroll(userId: string, slugs: string[], opts: { isAdmin: b
 
 // ---------------------------------------------------------------- lessons and progress
 
-export async function completeLesson(userId: string, courseSlug: string, lessonId: string, now = new Date()): Promise<Effects> {
-  const course = await loadCourse(courseSlug);
+export async function completeLesson(userId: string, courseSlug: string, lessonId: string, now = new Date(), tx?: Tx): Promise<Effects> {
+  const course = await loadCourse(courseSlug, tx);
   const lessons = lessonsOf(course);
   const index = lessons.findIndex((l) => l.id === lessonId);
   const { result, effects } = await commit(userId, now, async (ctx) => {
@@ -114,7 +114,7 @@ export async function completeLesson(userId: string, courseSlug: string, lessonI
       done.courseCompleted = courseSlug;
     }
     return done;
-  });
+  }, () => true, tx);
   return { ...effects, ...result };
 }
 
@@ -163,11 +163,12 @@ export async function addNote(userId: string, n: { courseSlug: string; lessonId:
 /** Only your own notes; deleting one that is already gone is fine. */
 export const deleteNote = (userId: string, id: string) => prisma.note.deleteMany({ where: { id, userId } });
 
-export async function addToWishlist(userId: string, slug: string) {
-  if (!(await prisma.course.findFirst({ where: { slug, ...publicWhere }, select: { id: true } }))) throw new ApiError("notFound", "Course not found");
-  await prisma.wishlist.upsert({ where: { userId_courseSlug: { userId, courseSlug: slug } }, create: { userId, courseSlug: slug }, update: {} });
+export async function addToWishlist(userId: string, slug: string, tx?: Tx) {
+  const db = tx ?? prisma;
+  if (!(await db.course.findFirst({ where: { slug, ...publicWhere }, select: { id: true } }))) throw new ApiError("notFound", "Course not found");
+  await db.wishlist.upsert({ where: { userId_courseSlug: { userId, courseSlug: slug } }, create: { userId, courseSlug: slug }, update: {} });
 }
-export const removeFromWishlist = (userId: string, slug: string) => prisma.wishlist.deleteMany({ where: { userId, courseSlug: slug } });
+export const removeFromWishlist = (userId: string, slug: string, tx?: Tx) => (tx ?? prisma).wishlist.deleteMany({ where: { userId, courseSlug: slug } });
 
 /** No `ids` = mark everything read. */
 export const markNotificationsRead = (userId: string, ids?: string[]) =>
@@ -176,8 +177,8 @@ export const markNotificationsRead = (userId: string, ids?: string[]) =>
 // ---------------------------------------------------------------- reviews, profile, settings
 
 /** Creates or replaces the learner's review; XP only for the first review of a course. */
-export async function submitReview(userId: string, slug: string, input: ReviewInput, now = new Date()): Promise<Effects> {
-  const course = await loadCourse(slug);
+export async function submitReview(userId: string, slug: string, input: ReviewInput, now = new Date(), tx?: Tx): Promise<Effects> {
+  const course = await loadCourse(slug, tx);
   const { effects } = await commit(userId, now, async (ctx) => {
     await requireEnrolled(ctx, slug);
     const user = await ctx.tx.user.findUniqueOrThrow({ where: { id: userId } });
@@ -198,17 +199,18 @@ export async function submitReview(userId: string, slug: string, input: ReviewIn
     const siblings = await ctx.tx.course.findMany({ where: { instructorId: course.instructorId }, select: { rating: true, ratingCount: true } });
     const total = siblings.reduce((n, c) => n + c.ratingCount, 0);
     if (total > 0) await ctx.tx.instructor.update({ where: { id: course.instructorId }, data: { rating: round2(siblings.reduce((n, c) => n + c.rating * c.ratingCount, 0) / total) } });
-  });
+  }, () => true, tx);
   return effects;
 }
 
 /** The name lives on the account; bio and weekly goal on the learner settings. */
-export async function updateProfile(userId: string, p: ProfileInput) {
-  const [user] = await prisma.$transaction([
-    prisma.user.update({ where: { id: userId }, data: { name: p.name.trim() } }),
-    prisma.userSettings.upsert({ where: { userId }, create: { userId, bio: p.bio, weeklyGoal: p.weeklyGoal }, update: { bio: p.bio, weeklyGoal: p.weeklyGoal } }),
-  ]);
-  return toUser(user);
+export async function updateProfile(userId: string, p: ProfileInput, tx?: Tx) {
+  const write = async (db: Tx) => {
+    const user = await db.user.update({ where: { id: userId }, data: { name: p.name.trim() } });
+    await db.userSettings.upsert({ where: { userId }, create: { userId, bio: p.bio, weeklyGoal: p.weeklyGoal }, update: { bio: p.bio, weeklyGoal: p.weeklyGoal } });
+    return toUser(user);
+  };
+  return tx ? write(tx) : prisma.$transaction(write);
 }
 
 export async function updateSettings(userId: string, patch: Partial<Settings>): Promise<Settings> {

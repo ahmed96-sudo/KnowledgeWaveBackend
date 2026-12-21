@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authRoutes } from "../auth/routes.js";
 import { catalogRoutes } from "../catalog/routes.js";
 import { commerceRoutes } from "../commerce/routes.js";
+import { instructorRoutes } from "../instructor/routes.js";
 import { learningRoutes } from "../learning/routes.js";
 import { qaRoutes } from "../qa/routes.js";
 import { quizRoutes } from "../quiz/routes.js";
@@ -16,6 +17,7 @@ routes.get("/health", (_req, res) => {
 routes.use("/auth", authRoutes);
 routes.use(siteRoutes); // /contact, /newsletter
 routes.use("/me", learningRoutes); // /me/learning, /me/enrollments, ...
+routes.use("/instructor", instructorRoutes); // /instructor/courses, /dashboard, /students, /questions
 routes.use(commerceRoutes); // /me/orders, /coupons/validate
 routes.use(quizRoutes); // /courses/:slug/quiz, /courses/:slug/quiz-attempts
 routes.use(qaRoutes); // /courses/:slug/lessons/:lessonId/qa, /qa/:threadId/replies

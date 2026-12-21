@@ -3,6 +3,7 @@ import { getUserData } from "../learning/user-data.js";
 import { prisma } from "../lib/prisma.js";
 import { auditCtx, recordChange } from "./audit.js";
 import { sameValue } from "./canonical.js";
+import { logError } from "../lib/log.js";
 
 /**
  * While a real admin is acting as a learner, what they do to that learner's record is written to the audit log as an
@@ -30,7 +31,7 @@ export const auditWhenActing =
         if (sameValue(before, after)) return;
         await recordChange(prisma, ctx, { table: "users", key: learner.id, action: "update", entity: "learner data", summary: `${what} (as ${learner.name})` }, before, after);
       };
-      record().catch((e) => console.error("could not write the audit entry", e)).finally(() => end(...args));
+      record().catch((e) => logError("could not write the audit entry", e, req.id)).finally(() => end(...args));
       return res;
     }) as typeof res.end;
     next();

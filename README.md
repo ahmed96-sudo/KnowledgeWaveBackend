@@ -47,11 +47,12 @@ src/quiz/ src/qa/    server-graded quizzes; lesson Q&A threads
 src/commerce/        coupons and the mocked checkout (prices in cents, payment gateway boundary in payment.ts)
 src/idempotency/     the Idempotency-Key middleware
 src/instructor/      course builder (Draft -> Course), dashboard, students, questions, analytics
+src/admin/           /admin/*: users, orders, reviews, courses, categories, coupons, audit log + revert, act-as
 src/uploads/         video upload flow, authorised streaming with Range support, cleanup of unused videos
 src/auth/            sessions, passwords, register/login/logout/me, change + reset password   (routes → controller → service)
 src/site/            contact form + newsletter                                                  (routes → controller → service)
 src/lib/             errors (ApiError + codes), prisma client, mail (nodemailer → Mailpit), money, slug, localized, purge
-src/middleware/      validate (Zod), csrf, auth guards (requireAuth / requireRole / requireRealAdmin), rate limits, errors
+src/middleware/      validate (Zod), csrf, auth guards (requireAuth / requireRole / requireRealAdmin), rate limits, errors, request id + access log
 src/schemas/         Zod contracts copied from the frontend (BACKEND_SPEC Appendix A)
 src/seed.ts          loads seed/*.json (prisma/seed.ts is the runner)
 storage/             uploaded files (contents git-ignored, folder kept)
@@ -84,7 +85,58 @@ prisma/              schema + migrations
 ## Before deploying
 
 - Behind a reverse proxy (nginx, a load balancer), set `TRUST_PROXY=1` (number of proxies). Without it every user looks like the proxy's IP and shares one rate-limit bucket. Leave it empty locally.
-- Set `NODE_ENV=production` (Secure cookies), `API_PUBLIC_URL` and `FRONTEND_URL`.
+- Set `NODE_ENV=production` (Secure cookies), `API_PUBLIC_URL` and `FRONTEND_URL`, a real SMTP server (`SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM`) and `CORS_ORIGIN` = the exact origin the browser uses.
+- If the browser reaches the API through the Next.js rewrite, the API sees Next's address: count Next as a proxy in `TRUST_PROXY` (1 = only Next, 2 = nginx + Next), otherwise all users share one rate-limit bucket.
+- Create the first admin with `npm run seed:base`; never run `npm run seed` in production (it refuses).
+
+## Admin and the audit log in short
+
+- Every `/api/admin/*` route checks the **real** user's role (`requireRealAdmin`), so an admin who is acting as a student can still use them. Course create/edit/status/delete reuse the `/api/instructor/*` endpoints (admins pass `canManage` and may pick `draft.instructorId`).
+- **Audit** (`src/admin/audit.ts`, `snapshots.ts`): every change by a real admin is stored as "table[key] before -> after" **in the same transaction as the change**, so a change can never exist without its entry. Tables: `courses, categories, instructors, accounts, coupons, hiddenReviews, users` (`users` = one learner's whole record). Instructors' own edits and learners' own actions are not audited.
+- **Snapshots leave out on purpose**: the password hash (no secrets in the log) and the popularity counters of courses/instructors (`rating`, `ratingCount`, `students`, `courses`). Counters move with every enrolment, so including them would make every revert a conflict.
+- **Revert** `POST /admin/audit/:id/revert { force? }`: the current value must equal the entry's `after` (canonical JSON equality), otherwise `409 conflict` unless `force`. It writes `before` back, appends a `revert` entry (before/after swapped, `revertOf`), sets `revertedBy` on the original, all in one transaction; reverting a revert is redo. Entries that point to something that no longer exists (or that something now needs, e.g. an instructor profile an account still uses) answer `409 conflict`.
+- What reverting a learner record does not restore: review **ratings** on the course (hiding/restoring a review never recomputes them either) and videos deleted from storage.
+- **Acting as someone**: `POST /admin/act-as { userId }` / `/act-as/exit` set `sessions.actingAsUserId` (and the hint cookies). Learner actions an admin performs while acting (enrol, complete a lesson, note, wishlist, review, quiz, order, profile) are audited as `update` of `users[<learner>]` with the whole record before/after and the summary suffix ` (as <name>)` (`src/admin/acting-audit.ts`, a route middleware). Progress saves, note deletes, notification reads and settings are not audited.
+- **Reset password** emails a random one-time password (via the mail server), signs the person out, and never writes it anywhere else.
+
+## Logging
+
+One JSON line per finished request on stdout (`id`, `method`, `path` without the query, `status`, `ms`, `user`), and one per unexpected error on stderr with the same `id` and the stack. Every response carries `X-Request-Id` (a sane id from a proxy is reused): when a user reports a problem, search the logs for that id. Bodies, headers, cookies and query strings are never logged. Silent when `NODE_ENV=test`.
+
+## Docker
+
+The `Dockerfile` builds a small image of the API (no compile step; it runs with tsx). On start it applies pending migrations (`prisma migrate deploy`) and then runs the server as the non-root `node` user; `docker stop` triggers a graceful shutdown. It was written without being able to run Docker on the machine that made it, so build it once and check it before relying on it.
+
+```bash
+docker build -t knowledgewave-api .
+docker run -d --name kw-api -p 4000:4000 \
+  -e DATABASE_URL=postgresql://USER:PASS@HOST:5432/knowledgewave \
+  -e CORS_ORIGIN=https://app.example.com -e FRONTEND_URL=https://app.example.com -e API_PUBLIC_URL=https://api.example.com \
+  -e TRUST_PROXY=1 -e SMTP_HOST=smtp.example.com -e SMTP_PORT=587 -e SMTP_USER=... -e SMTP_PASS=... -e MAIL_FROM="KnowledgeWave <no-reply@example.com>" -e CONTACT_TO=support@example.com \
+  -v kw-storage:/app/storage \
+  knowledgewave-api
+# first admin (once; create-only, never touches an existing one)
+docker exec -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD='a-long-password' -e ADMIN_NAME='Your Name' kw-api npm run seed:base
+```
+
+- `NODE_ENV=production` is already set in the image; `npm run seed` (demo data, public passwords) refuses to run in it.
+- `/app/storage` **must be a volume** or uploaded videos vanish with the container. Health check: `GET /api/health`.
+- Mail: with no `SMTP_USER` the transport is plain SMTP (Mailpit); with `SMTP_USER`/`SMTP_PASS` it logs in and uses TLS (port 465 implicit, otherwise STARTTLS). Not tested against a real provider.
+
+## Known limits (deliberate, with the way out)
+
+| Limit | Why it is fine for now | Way out |
+|---|---|---|
+| Rate limiter and the 60 s catalog cache are **in memory, per process** | one API process; a restart only forgets counters | several instances: a shared store (Redis/Postgres) for the limiter; the cache then needs the same or a shorter TTL |
+| Catalog cache can serve data up to 60 s old in a write/commit race | bounded by the TTL | shorter TTL or invalidate after commit |
+| Streak days of XP events are **UTC** | the server does not know the learner's timezone (watch-time days use the client's day) | send the learner's timezone and store the local day on each XP event |
+| Contact/newsletter limits include a **global** cap | an attacker can use it up for an hour (nothing is lost, real people see a 429) | CAPTCHA or a honeypot field in the forms (frontend) |
+| Audit log list returns **all** entries | an admin screen with a few thousand rows is fine | paging (`?before=<id>&limit=`) when it grows |
+| Reverting a learner record does not recompute course ratings; deleted video files are not restored | same as hiding a review | recompute counters in `replaceLearnerData` |
+| Uploads: no `ffprobe`, the browser reports the duration; files on local disk | magic-byte check protects against wrong types | S3/R2 presigned URLs (the PUT step is where it plugs in) |
+| An asset file is deleted as soon as the course save that dropped it commits | rolling that save back afterwards is not possible anyway | move deletion to the hourly purge |
+| `/search` matches instructors and categories in memory | tiny tables | SQL when they grow |
+| Mocked payments (`authorizeCard` in `src/commerce/payment.ts`) | that is the single boundary to replace | a real gateway there; the idempotency + transaction design already fits |
 
 ## Languages
 
@@ -102,7 +154,7 @@ Send `Idempotency-Key: <uuid>` (one per user intention, the same key on a retry)
 | `POST /api/me/notes` | optional |
 | `POST /api/courses/:slug/lessons/:lessonId/qa`, `POST /api/qa/:threadId/replies` | optional |
 | `POST /api/instructor/courses` | optional |
-| `POST /api/admin/orders/:orderId/refund` | optional (arrives with the admin phase) |
+| `POST /api/admin/orders/:orderId/refund` | optional (a double click with the same key answers the stored 204 instead of `422 invalid`) |
 
 `POST /contact` and `POST /newsletter` have no key: guests have no account to scope it to. They are protected by per-IP, per-email and global rate limits, duplicate-message suppression (same sender + message within 10 minutes is sent once), and length caps. A CAPTCHA or a hidden honeypot field in the form would be the next step and is frontend work.
 
@@ -110,15 +162,6 @@ Send `Idempotency-Key: <uuid>` (one per user intention, the same key on a retry)
 
 `POST /api/uploads/videos` (`{ fileName, mimeType, sizeBytes }`) -> `PUT <uploadUrl>` with the raw bytes (header `Content-Type` = the mime type, `X-Requested-With: fetch`, `Content-Length` = the size) -> `POST /api/uploads/videos/:assetId/complete` (`{ durationSec, thumbnail? }`). Then use `{ type: "upload", assetId }` in a lesson. Playback: `<video src="/api/assets/:assetId/stream">` (Range supported; the session cookie decides who may play). Videos a course no longer uses are deleted when it is saved; unfinished uploads older than a day are purged hourly. Files live in `storage/` (git-ignored); the PUT step is the part that becomes a presigned S3/R2 URL later.
 
-## Frontend work still to do (when the backend is finished)
+## Frontend work still to do
 
-1. Switch the frontend's `/api/v1` to `/api` (Next rewrite, fetch base, asset stream URL in `docs/CONNECT_BACKEND.md`).
-2. Send `X-Requested-With: fetch` on every non-GET request, and `credentials: "include"` on every request.
-3. Add a `/reset-password` page + `api.resetPassword`, and make `api.forgotPassword` call the real endpoint (links in the email expire after 10 minutes).
-4. While acting as another user, show a notice on the change-password form: "You are acting as another user: this changes your admin password" (the endpoint changes the real admin's password). There is no admin settings page today.
-5. Client side of `Idempotency-Key` headers (`docs/CONNECT_BACKEND.md` §6a).
-6. **Handle zero quiz questions.** On a fresh server there is no quiz bank, so a course without its own quiz returns `{ questions: [] }` from `GET /courses/:slug/quiz`. `components/player/quiz-page.tsx` divides by `questions.length` (progress bar, time limit) and has no empty state: hide the quiz step / show "this course has no quiz" when the list is empty (also the quiz link in `curriculum-sidebar.tsx` and the player). Instructors write quizzes in the course builder.
-7. Course-builder saves can fail with `422 validation` whose `details` are `{ step, key }` pairs (the builder's steps `basics`, `curriculum`, `quiz`, `pricing`), not `{ path, message }`.
-8. The quiz result screen reads `result.correct` (the right option of each question, sent only after grading); the leaderboard shows other learners as "First L."; the instructor dashboard and students list now show real numbers only (smaller than the mock's blended demo data).
-9. The video upload helper must send `X-Requested-With: fetch` on the `PUT` and the `complete` call.
-10. Check the homepage empty states for **roadmaps and testimonials** (no admin screens exist for them, so they start empty on a fresh server).
+Everything the frontend must change to connect to this API, in order, plus a prompt for the frontend session and a list of improvements: **[`docs/FRONTEND_HANDOFF.md`](./docs/FRONTEND_HANDOFF.md)**. The most important one: the frontend does not send `Idempotency-Key` headers yet, so checkout, quiz submission, progress saves and course creation are not protected against duplicates until it does (`docs/CONNECT_BACKEND.md` §6a in the frontend repo).

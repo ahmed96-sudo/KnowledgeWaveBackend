@@ -4,6 +4,7 @@ import { auth } from "../middleware/auth.js";
 import type { ForgotInput, LoginInput, RegisterInput } from "../schemas/user.js";
 import * as service from "./service.js";
 import { clearSessionCookies, createSession, destroySession, setHintCookies, setSessionCookies } from "./session.js";
+import { logError } from "../lib/log.js";
 
 export async function register(req: Request, res: Response) {
   const user = await service.register(req.body as RegisterInput);
@@ -41,7 +42,7 @@ export async function changePassword(req: Request, res: Response) {
 
 export async function forgotPassword(req: Request, res: Response) {
   res.status(204).end(); // answer first: whether the email exists must not show in the response or its timing
-  await service.requestPasswordReset((req.body as ForgotInput).email).catch((e) => console.error("forgot-password failed", e));
+  await service.requestPasswordReset((req.body as ForgotInput).email).catch((e) => logError("forgot-password failed", e, req.id));
 }
 
 export async function resetPassword(req: Request, res: Response) {

@@ -2,6 +2,7 @@ import { courseInclude } from "./catalog/mapper.js";
 import { config } from "./config.js";
 import { addNote, completeLesson, enroll, submitReview } from "./learning/service.js";
 import { prisma } from "./lib/prisma.js";
+import { correctAnswers, submitAttempt } from "./quiz/service.js";
 import { assertDemoSeedAllowed } from "./seed.js";
 
 type Db = typeof prisma;
@@ -9,8 +10,7 @@ type Db = typeof prisma;
 /**
  * A lived-in demo account (the frontend's seedDemoStudent): one finished course, two in progress, a 12-day streak.
  * It calls the REAL learner services with backdated times, so the XP/badge/streak rules are not duplicated here.
- * Skipped when u-student already has data. (The 100% quiz attempt of the frontend's history is added with the quiz
- * service in Phase 6.)
+ * Skipped when u-student already has data.
  */
 export async function seedDemoStudent(db: Db = prisma, now = new Date()) {
   assertDemoSeedAllowed(config.NODE_ENV);
@@ -46,6 +46,8 @@ export async function seedDemoStudent(db: Db = prisma, now = new Date()) {
     }
   }
 
+  // the finished course's quiz, every answer right (75 XP and the quiz-ace badge)
+  await submitAttempt(userId, figma.slug, { answers: await correctAnswers(figma.slug), durationSec: 142 }, at(5, 20));
   await submitReview(userId, figma.slug, { rating: 5, comment: "Clear and practical. The wireframing section was my favourite." }, at(4, 20));
   await addNote(userId, { courseSlug: js.slug, lessonId: js.sections[0]!.lessons[0]!.id, atSec: 95, text: "Remember: const for values that never get reassigned." }, at(4, 19));
   await db.wishlist.createMany({

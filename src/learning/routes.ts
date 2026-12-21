@@ -18,6 +18,7 @@ export const learningRoutes = Router();
 learningRoutes.use(requireAuth);
 
 learningRoutes.get("/learning", c.learning);
+learningRoutes.get("/leaderboard", c.leaderboardList);
 learningRoutes.post("/enrollments", validate({ body: z.object({ slugs: z.array(slug).min(1).max(20) }) }), c.enroll);
 learningRoutes.post("/lessons/:lessonId/complete", validate({ body: z.object({ courseSlug: slug }) }), c.completeLesson);
 learningRoutes.put(

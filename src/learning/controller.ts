@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { auth } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
+import { leaderboard } from "./leaderboard.js";
 import * as service from "./service.js";
 import { getUserData } from "./user-data.js";
 
@@ -46,3 +47,5 @@ export const markRead = async (req: Request, res: Response) => {
 export const review = async (req: Request, res: Response) => void res.json(await service.submitReview(uid(req), String(req.params.slug), body(req)));
 export const profile = async (req: Request, res: Response) => void res.json(await service.updateProfile(uid(req), body(req)));
 export const settings = async (req: Request, res: Response) => void res.json(await service.updateSettings(uid(req), body(req)));
+
+export const leaderboardList = async (req: Request, res: Response) => void res.json(await leaderboard(uid(req)));

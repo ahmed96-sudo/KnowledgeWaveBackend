@@ -2,6 +2,8 @@ import { Router } from "express";
 import { authRoutes } from "../auth/routes.js";
 import { catalogRoutes } from "../catalog/routes.js";
 import { learningRoutes } from "../learning/routes.js";
+import { qaRoutes } from "../qa/routes.js";
+import { quizRoutes } from "../quiz/routes.js";
 import { siteRoutes } from "../site/routes.js";
 
 export const routes = Router();
@@ -13,6 +15,8 @@ routes.get("/health", (_req, res) => {
 routes.use("/auth", authRoutes);
 routes.use(siteRoutes); // /contact, /newsletter
 routes.use("/me", learningRoutes); // /me/learning, /me/enrollments, ...
+routes.use(quizRoutes); // /courses/:slug/quiz, /courses/:slug/quiz-attempts
+routes.use(qaRoutes); // /courses/:slug/lessons/:lessonId/qa, /qa/:threadId/replies
 routes.use(catalogRoutes); // /courses, /categories, /instructors, /roadmaps, /testimonials, /search
 
 // Each phase mounts its router here: routes.use("/courses", ...), routes.use("/me", ...), ...

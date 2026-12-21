@@ -17,7 +17,7 @@ import { DEFAULT_SETTINGS } from "./user-data.js";
  * request) can never award the same XP, certificate or badge twice. `now` is injectable so the dev seed can backdate.
  * Phase 10b wraps this one function to audit what an admin does while acting as a learner.
  */
-async function commit<T>(userId: string, now: Date, fn: (ctx: Ctx) => Promise<T>, settleWhen: (result: T) => boolean = () => true) {
+export async function commit<T>(userId: string, now: Date, fn: (ctx: Ctx) => Promise<T>, settleWhen: (result: T) => boolean = () => true) {
   return prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
@@ -32,21 +32,21 @@ async function commit<T>(userId: string, now: Date, fn: (ctx: Ctx) => Promise<T>
   );
 }
 
-const xpEvent = (ctx: Ctx, type: "lesson" | "course" | "review" | "quiz", amount: number, refId: string) =>
+export const xpEvent = (ctx: Ctx, type: "lesson" | "course" | "review" | "quiz", amount: number, refId: string) =>
   ctx.tx.xpEvent.create({ data: { userId: ctx.userId, type, amount, at: ctx.tick(), refId } });
 
-const lessonsOf = (c: Prisma.CourseGetPayload<{ include: typeof courseInclude }>) => c.sections.flatMap((s) => s.lessons);
+export const lessonsOf = (c: Prisma.CourseGetPayload<{ include: typeof courseInclude }>) => c.sections.flatMap((s) => s.lessons);
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const today = (now: Date) => now.toISOString().slice(0, 10);
 
-async function loadCourse(slug: string) {
+export async function loadCourse(slug: string) {
   // soft-deleted courses still resolve: enrolled learners keep access to them
   const course = await prisma.course.findUnique({ where: { slug }, include: courseInclude });
   if (!course) throw new ApiError("notFound", "Course not found");
   return course;
 }
 
-async function requireEnrolled(ctx: Ctx, slug: string) {
+export async function requireEnrolled(ctx: Ctx, slug: string) {
   const e = await ctx.tx.enrollment.findUnique({ where: { userId_courseSlug: { userId: ctx.userId, courseSlug: slug } } });
   if (!e) throw new ApiError("forbidden", "You are not enrolled in this course");
 }

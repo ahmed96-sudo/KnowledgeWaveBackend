@@ -5,7 +5,9 @@ The backend implements all of `BACKEND_SPEC.md` (Phases 1–11). This file is fo
 now that the backend exists** (the backend was built to the frontend's behaviour; where they differed the frontend won, and the
 differences are below).
 
-## 0. Prompt for the frontend session (copy everything in the box)
+> The complete, phase-by-phase prompt is in `docs/FRONTEND_SESSION_PROMPT.md`; the short version follows.
+
+## 0. Short prompt for the frontend session (copy everything in the box)
 
 ```text
 The KnowledgeWave backend is finished and lives in ../KnowledgeWaveBackend (read its README.md and docs/FRONTEND_HANDOFF.md first).

@@ -164,4 +164,4 @@ Send `Idempotency-Key: <uuid>` (one per user intention, the same key on a retry)
 
 ## Frontend work still to do
 
-Everything the frontend must change to connect to this API, in order, plus a prompt for the frontend session and a list of improvements: **[`docs/FRONTEND_HANDOFF.md`](./docs/FRONTEND_HANDOFF.md)**. The most important one: the frontend does not send `Idempotency-Key` headers yet, so checkout, quiz submission, progress saves and course creation are not protected against duplicates until it does (`docs/CONNECT_BACKEND.md` §6a in the frontend repo).
+A ready-to-paste, phase-by-phase prompt for the frontend session (connect + improvements): **[`docs/FRONTEND_SESSION_PROMPT.md`](./docs/FRONTEND_SESSION_PROMPT.md)**. Background and the endpoint/behaviour differences: **[`docs/FRONTEND_HANDOFF.md`](./docs/FRONTEND_HANDOFF.md)**. The most important one: the frontend does not send `Idempotency-Key` headers yet, so checkout, quiz submission, progress saves and course creation are not protected against duplicates until it does (`docs/CONNECT_BACKEND.md` §6a in the frontend repo).

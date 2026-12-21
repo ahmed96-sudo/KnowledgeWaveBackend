@@ -28,6 +28,8 @@ describe("the demo student's history (built through the real learner services)",
     expect(d.notes).toHaveLength(1);
     expect(d.wishlist).toEqual(["seo-for-beginners", "machine-learning-for-everybody"]);
     expect(d.bio).toBe("Learning something new every day.");
+    expect(d.quizAttempts).toMatchObject([{ courseSlug: "ui-ux-design-figma", passed: true, durationSec: 142 }]);
+    expect(d.quizAttempts[0]!.score).toBe(d.quizAttempts[0]!.total);
   });
 
   it("has a 12-day streak ending today", async () => {
@@ -37,10 +39,10 @@ describe("the demo student's history (built through the real learner services)",
     expect([days[0], days.at(-1)]).toEqual(["2026-06-04", "2026-06-15"]);
   });
 
-  it("earned the XP, level and badges the rules give (no quiz yet: that arrives with the quiz service)", async () => {
+  it("earned the XP, level and badges the rules give", async () => {
     const d = await getUserData(prisma, "u-student");
-    expect(d.xpEvents.reduce((n, e) => n + e.amount, 0)).toBe(15 * 20 + 150 + 15); // lessons + course + review
-    expect(Object.keys(d.badges).sort()).toEqual(["collector", "first-course", "first-lesson", "marathon", "reviewer", "streak-3", "streak-7"]);
+    expect(d.xpEvents.reduce((n, e) => n + e.amount, 0)).toBe(15 * 20 + 150 + 75 + 15); // lessons + course + perfect first quiz + review
+    expect(Object.keys(d.badges).sort()).toEqual(["collector", "first-course", "first-lesson", "marathon", "quiz-ace", "reviewer", "streak-3", "streak-7"]);
   });
 
   it("has a welcome notification and exactly two unread ones", async () => {

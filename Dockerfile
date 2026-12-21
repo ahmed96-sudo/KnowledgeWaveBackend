@@ -1,31 +1,38 @@
 # KnowledgeWave API. Build:  docker build -t knowledgewave-api .
 # Run:    see "Docker" in README.md (needs DATABASE_URL, CORS_ORIGIN, FRONTEND_URL, API_PUBLIC_URL, SMTP_*, ...).
 # There is no compile step: the app runs TypeScript with tsx, exactly like `npm start`.
-FROM node:24-slim
+# Two stages: the first installs PRODUCTION dependencies only (no typescript, vitest, supertest, @types) and generates the
+# Prisma client; the second copies the result onto a clean base, so no npm cache, build leftovers or dev tools ship.
+# (`tsx` runs the app and `prisma` applies migrations on start, so both are regular dependencies in package.json.)
 
-# Prisma's tooling needs openssl; ca-certificates for TLS to managed Postgres / SMTP
+# ---- stage 1: dependencies + generated Prisma client
+FROM node:24-slim AS deps
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
-
-# dependencies first (cached until package*.json changes). Dev dependencies are needed at runtime on purpose:
-# `tsx` runs the app and `prisma` applies migrations on start. The install scripts argon2/prisma need are allowed in package.json.
 COPY package.json package-lock.json ./
-RUN npm ci --include=dev
-
-COPY prisma.config.ts tsconfig.json ./
+# the install scripts argon2/prisma need are allowed in package.json ("allowScripts")
+RUN npm ci --omit=dev && npm cache clean --force
+COPY prisma.config.ts ./
 COPY prisma ./prisma
 RUN npx prisma generate
 
-COPY src ./src
-COPY seed ./seed
-
+# ---- stage 2: runtime
+FROM node:24-slim
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
 ENV NODE_ENV=production \
     PORT=4000 \
     STORAGE_DIR=/app/storage
 
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=deps --chown=node:node /app/src/generated ./src/generated
+COPY --chown=node:node package.json tsconfig.json prisma.config.ts ./
+COPY --chown=node:node prisma ./prisma
+COPY --chown=node:node src ./src
+COPY --chown=node:node seed ./seed
+
 # uploaded videos live here: mount a volume or they disappear with the container
-RUN mkdir -p /app/storage && chown -R node:node /app/storage
+RUN mkdir -p /app/storage && chown node:node /app/storage
 VOLUME ["/app/storage"]
 
 USER node

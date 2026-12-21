@@ -105,7 +105,7 @@ One JSON line per finished request on stdout (`id`, `method`, `path` without the
 
 ## Docker
 
-The `Dockerfile` builds a small image of the API (no compile step; it runs with tsx). On start it applies pending migrations (`prisma migrate deploy`) and then runs the server as the non-root `node` user; `docker stop` triggers a graceful shutdown. It was written without being able to run Docker on the machine that made it, so build it once and check it before relying on it.
+The `Dockerfile` builds the API image in two stages (production dependencies + generated Prisma client, then a clean runtime image without typescript/vitest/supertest; no compile step, it runs with tsx). `tsx` and `prisma` are regular dependencies for that reason. On start it applies pending migrations (`prisma migrate deploy`) and then runs the server as the non-root `node` user; `docker stop` triggers a graceful shutdown. It was written without being able to run Docker on the machine that made it, so build it once and check it before relying on it.
 
 ```bash
 docker build -t knowledgewave-api .

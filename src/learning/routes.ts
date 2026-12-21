@@ -1,6 +1,5 @@
 import { Router } from "express";
 import { z } from "zod";
-import { auditWhenActing as audit } from "../admin/acting-audit.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { ProfileSchema, ReviewInputSchema, SettingsSchema } from "../schemas/learning.js";
@@ -20,8 +19,8 @@ learningRoutes.use(requireAuth);
 
 learningRoutes.get("/learning", c.learning);
 learningRoutes.get("/leaderboard", c.leaderboardList);
-learningRoutes.post("/enrollments", validate({ body: z.object({ slugs: z.array(slug).min(1).max(20) }) }), audit("Enrolled in courses"), c.enroll);
-learningRoutes.post("/lessons/:lessonId/complete", validate({ body: z.object({ courseSlug: slug }) }), audit("Completed a lesson"), c.completeLesson);
+learningRoutes.post("/enrollments", validate({ body: z.object({ slugs: z.array(slug).min(1).max(20) }) }), c.enroll);
+learningRoutes.post("/lessons/:lessonId/complete", validate({ body: z.object({ courseSlug: slug }) }), c.completeLesson);
 learningRoutes.put(
   "/progress",
   validate({ body: z.object({ courseSlug: slug, lessonId: slug, positionSec: seconds, watchedSec: seconds, day }) }),
@@ -30,13 +29,12 @@ learningRoutes.put(
 learningRoutes.post(
   "/notes",
   validate({ body: z.object({ courseSlug: slug, lessonId: slug, atSec: seconds, text: z.string().trim().min(1).max(2000) }) }),
-  audit("Added a note"),
   c.addNote,
 );
 learningRoutes.delete("/notes/:id", c.deleteNote);
-learningRoutes.put("/wishlist/:slug", audit("Changed wishlist"), c.addToWishlist);
-learningRoutes.delete("/wishlist/:slug", audit("Changed wishlist"), c.removeFromWishlist);
+learningRoutes.put("/wishlist/:slug", c.addToWishlist);
+learningRoutes.delete("/wishlist/:slug", c.removeFromWishlist);
 learningRoutes.post("/notifications/read", validate({ body: z.object({ ids: z.array(z.string()).optional() }).optional() }), c.markRead);
-learningRoutes.put("/reviews/:slug", validate({ body: ReviewInputSchema }), audit("Submitted a review"), c.review);
-learningRoutes.patch("/profile", validate({ body: ProfileSchema }), audit("Updated profile"), c.profile);
+learningRoutes.put("/reviews/:slug", validate({ body: ReviewInputSchema }), c.review);
+learningRoutes.patch("/profile", validate({ body: ProfileSchema }), c.profile);
 learningRoutes.patch("/settings", validate({ body: SettingsSchema.partial() }), c.settings);

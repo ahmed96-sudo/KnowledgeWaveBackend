@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { withActingAudit as acted } from "../admin/acting-audit.js";
 import { idempotent } from "../idempotency/index.js";
 import { auth } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
@@ -13,10 +14,10 @@ const body = <T>(req: Request) => req.body as T;
 export const learning = async (req: Request, res: Response) => void res.json(await getUserData(prisma, uid(req)));
 
 export const enroll = async (req: Request, res: Response) =>
-  void res.json(await service.enroll(uid(req), body<{ slugs: string[] }>(req).slugs, { isAdmin: auth(req).realUser.role === "admin" }));
+  void res.json(await acted(req, "Enrolled in courses", undefined, (tx) => service.enroll(uid(req), body<{ slugs: string[] }>(req).slugs, { isAdmin: auth(req).realUser.role === "admin", tx })));
 
 export const completeLesson = async (req: Request, res: Response) =>
-  void res.json(await service.completeLesson(uid(req), body<{ courseSlug: string }>(req).courseSlug, String(req.params.lessonId)));
+  void res.json(await acted(req, "Completed a lesson", undefined, (tx) => service.completeLesson(uid(req), body<{ courseSlug: string }>(req).courseSlug, String(req.params.lessonId), new Date(), tx)));
 
 /** `Idempotency-Key` honoured: watch time is additive, so a retried save must not count twice. */
 export const saveProgress = idempotent({}, async (req, tx) => {
@@ -24,7 +25,7 @@ export const saveProgress = idempotent({}, async (req, tx) => {
   return { status: 204 };
 });
 
-export const addNote = idempotent({}, async (req, tx) => ({ status: 201, body: await service.addNote(uid(req), body(req), new Date(), tx) }));
+export const addNote = idempotent({}, async (req, tx) => ({ status: 201, body: await acted(req, "Added a note", tx, (t) => service.addNote(uid(req), body(req), new Date(), t)) }));
 
 export const deleteNote = async (req: Request, res: Response) => {
   await service.deleteNote(uid(req), String(req.params.id));
@@ -32,12 +33,12 @@ export const deleteNote = async (req: Request, res: Response) => {
 };
 
 export const addToWishlist = async (req: Request, res: Response) => {
-  await service.addToWishlist(uid(req), String(req.params.slug));
+  await acted(req, "Changed wishlist", undefined, (tx) => service.addToWishlist(uid(req), String(req.params.slug), tx));
   res.status(204).end();
 };
 
 export const removeFromWishlist = async (req: Request, res: Response) => {
-  await service.removeFromWishlist(uid(req), String(req.params.slug));
+  await acted(req, "Changed wishlist", undefined, (tx) => service.removeFromWishlist(uid(req), String(req.params.slug), tx));
   res.status(204).end();
 };
 
@@ -46,8 +47,9 @@ export const markRead = async (req: Request, res: Response) => {
   res.status(204).end();
 };
 
-export const review = async (req: Request, res: Response) => void res.json(await service.submitReview(uid(req), String(req.params.slug), body(req)));
-export const profile = async (req: Request, res: Response) => void res.json(await service.updateProfile(uid(req), body(req)));
+export const review = async (req: Request, res: Response) =>
+  void res.json(await acted(req, "Submitted a review", undefined, (tx) => service.submitReview(uid(req), String(req.params.slug), body(req), new Date(), tx)));
+export const profile = async (req: Request, res: Response) => void res.json(await acted(req, "Updated profile", undefined, (tx) => service.updateProfile(uid(req), body(req), tx)));
 export const settings = async (req: Request, res: Response) => void res.json(await service.updateSettings(uid(req), body(req)));
 
 export const leaderboardList = async (req: Request, res: Response) => void res.json(await leaderboard(uid(req)));

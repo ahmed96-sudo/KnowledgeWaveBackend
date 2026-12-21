@@ -1,6 +1,5 @@
 import { Router } from "express";
 import { z } from "zod";
-import { auditWhenActing } from "../admin/acting-audit.js";
 import { requireAuth } from "../middleware/auth.js";
 import { createLimiter } from "../middleware/rate-limit.js";
 import { validate } from "../middleware/validate.js";
@@ -18,5 +17,5 @@ const couponLimit = createLimiter({ windowMs: 60_000, limit: 30 }); // stops gue
 
 export const commerceRoutes = Router();
 
-commerceRoutes.post("/me/orders", requireAuth, validate({ body: CheckoutBody }), auditWhenActing("Placed an order"), c.checkout);
+commerceRoutes.post("/me/orders", requireAuth, validate({ body: CheckoutBody }), c.checkout);
 commerceRoutes.post("/coupons/validate", couponLimit, validate({ body: z.object({ code: z.string().min(1).max(40) }) }), c.validateCoupon);

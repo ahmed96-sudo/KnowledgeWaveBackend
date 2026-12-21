@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { adminRoutes } from "../admin/routes.js";
 import { authRoutes } from "../auth/routes.js";
 import { catalogRoutes } from "../catalog/routes.js";
 import { commerceRoutes } from "../commerce/routes.js";
@@ -18,6 +19,7 @@ routes.get("/health", (_req, res) => {
 routes.use("/auth", authRoutes);
 routes.use(siteRoutes); // /contact, /newsletter
 routes.use("/me", learningRoutes); // /me/learning, /me/enrollments, ...
+routes.use("/admin", adminRoutes);
 routes.use("/instructor", instructorRoutes); // /instructor/courses, /dashboard, /students, /questions
 routes.use(uploadRoutes); // /uploads/videos..., /assets/:id/stream
 routes.use(commerceRoutes); // /me/orders, /coupons/validate

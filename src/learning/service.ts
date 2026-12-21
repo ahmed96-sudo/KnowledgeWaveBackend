@@ -68,9 +68,9 @@ export async function enrollIn(ctx: Ctx, courses: Enrollable[]) {
 }
 
 /** Free courses only, unless the caller is a (real) admin; paid courses are enrolled by checkout. */
-export async function enroll(userId: string, slugs: string[], opts: { isAdmin: boolean; bypassPayment?: boolean; now?: Date }): Promise<Effects> {
+export async function enroll(userId: string, slugs: string[], opts: { isAdmin: boolean; bypassPayment?: boolean; now?: Date; tx?: Tx }): Promise<Effects> {
   const unique = [...new Set(slugs)];
-  const rows = await prisma.course.findMany({ where: { slug: { in: unique }, deletedAt: null }, select: { id: true, slug: true, title: true, instructorId: true, status: true, priceCents: true } });
+  const rows = await (opts.tx ?? prisma).course.findMany({ where: { slug: { in: unique }, deletedAt: null }, select: { id: true, slug: true, title: true, instructorId: true, status: true, priceCents: true } });
   const bySlug = new Map(rows.map((r) => [r.slug, r]));
   const courses = unique.map((s) => {
     const c = bySlug.get(s);
@@ -78,7 +78,7 @@ export async function enroll(userId: string, slugs: string[], opts: { isAdmin: b
     return c;
   });
   if (!opts.isAdmin && !opts.bypassPayment && courses.some((c) => c.priceCents > 0)) throw new ApiError("forbidden", "Paid courses are bought at checkout");
-  return (await commit(userId, opts.now ?? new Date(), (ctx) => enrollIn(ctx, courses))).effects;
+  return (await commit(userId, opts.now ?? new Date(), (ctx) => enrollIn(ctx, courses), () => true, opts.tx)).effects;
 }
 
 // ---------------------------------------------------------------- lessons and progress

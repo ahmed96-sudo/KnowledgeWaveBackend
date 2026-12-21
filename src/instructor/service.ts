@@ -1,25 +1,23 @@
 import type { Request } from "express";
 import { randomUUID } from "node:crypto";
 import { courseInclude, toCourse, toReview } from "../catalog/mapper.js";
-import { courseSearchColumns } from "../catalog/search-columns.js";
-import { publicWhere } from "../catalog/visibility.js";
-import { Prisma } from "../generated/prisma/client.js";
 import { ApiError } from "../lib/errors.js";
 import type { Localized } from "../lib/localized.js";
-import { toCents } from "../lib/money.js";
 import { prisma, type Tx } from "../lib/prisma.js";
 import { uniqueSlug } from "../lib/slug.js";
+import { auditCtx, audited, recordChange, type AuditCtx } from "../admin/audit.js";
+import { readSnapshot } from "../admin/snapshots.js";
 import { auth } from "../middleware/auth.js";
 import type { Course, CourseStatus } from "../schemas/course.js";
 import { INSTRUCTOR_SHARE, dailySeries, percent, round2, utcDay } from "./analytics.js";
 import { releaseUnusedAssets, uploadedAssetIds } from "../uploads/service.js";
+import { courseData, recountCourses, writeSections } from "./course-write.js";
 import { draftToCourse, validateDraft, type Draft, type Issue } from "./draft.js";
 
-const j = (v: unknown) => v as Prisma.InputJsonValue;
 const today = (now: Date) => now.toISOString().slice(0, 10);
 
 /** Who is asking. Admins (real or acting) manage anything; instructors only their own courses. */
-export type Actor = { id: string; name: string; instructorId: string | null; isAdmin: boolean; role: "student" | "instructor" | "admin" };
+export type Actor = { id: string; name: string; instructorId: string | null; isAdmin: boolean; role: "student" | "instructor" | "admin"; /** set when a REAL admin is making the change: it is then written to the audit log */ audit: AuditCtx | null };
 
 export function actorOf(req: Request): Actor {
   const a = auth(req);
@@ -29,6 +27,7 @@ export function actorOf(req: Request): Actor {
     instructorId: a.effectiveUser.instructorId,
     role: a.effectiveUser.role,
     isAdmin: a.effectiveUser.role === "admin" || a.realUser.role === "admin",
+    audit: auditCtx(req),
   };
 }
 
@@ -40,13 +39,6 @@ async function getManaged(actor: Actor, slug: string, db: Tx = prisma) {
   if (!row) throw new ApiError("notFound", "Course not found");
   if (!canManage(actor, row.instructorId)) throw new ApiError("forbidden", "This is not your course");
   return row;
-}
-
-/** `instructors.courses` is the number of PUBLIC courses of that instructor. */
-async function recountCourses(db: Tx, instructorIds: string[]) {
-  for (const id of new Set(instructorIds)) {
-    await db.instructor.update({ where: { id }, data: { courses: await db.course.count({ where: { instructorId: id, ...publicWhere } }) } });
-  }
 }
 
 const nameOf = (l: Localized) => l.en || l.ar;
@@ -63,9 +55,12 @@ export async function getForEdit(actor: Actor, slug: string) {
   return toCourse(await getManaged(actor, slug), { includeQuiz: true });
 }
 
-/** Creates (no `slug`) or updates (existing `slug`) a course from the builder's draft. */
-export async function saveCourse(actor: Actor, draft: Draft, opts: { slug?: string }, now = new Date(), tx?: Tx): Promise<Course> {
-  const db = tx ?? prisma;
+/** Creates (no `slug`) or updates (existing `slug`) a course from the builder's draft. One transaction; audited for a real admin. */
+export function saveCourse(actor: Actor, draft: Draft, opts: { slug?: string }, now = new Date(), tx?: Tx): Promise<Course> {
+  return tx ? writeDraft(tx, actor, draft, opts, now) : prisma.$transaction((t) => writeDraft(t, actor, draft, opts, now), { timeout: 30_000 });
+}
+
+async function writeDraft(db: Tx, actor: Actor, draft: Draft, opts: { slug?: string }, now: Date): Promise<Course> {
   const existing = opts.slug ? await getManaged(actor, opts.slug, db) : undefined;
   if (!actor.isAdmin && draft.instructorId !== actor.instructorId) throw new ApiError("forbidden", "You can only create courses for yourself");
   if (!actor.isAdmin && existing && draft.instructorId !== existing.instructorId) throw new ApiError("forbidden", "You cannot move a course to another instructor");
@@ -98,70 +93,45 @@ export async function saveCourse(actor: Actor, draft: Draft, opts: { slug?: stri
     (await db.lesson.count({ where: { id: { in: lessonIds }, section: { courseId: { not: course.id } } } }));
   if (clash) throw new ApiError("invalid", "Some section or lesson ids are already used by another course");
 
-  const data = {
-    slug,
-    title: j(course.title),
-    subtitle: j(course.subtitle),
-    description: j(course.description),
-    categorySlug: course.category,
-    instructorId: course.instructorId,
-    level: course.level,
-    language: course.language,
-    priceCents: toCents(course.price),
-    originalPriceCents: course.originalPrice === undefined ? null : toCents(course.originalPrice),
-    rating: course.rating,
-    ratingCount: course.ratingCount,
-    students: course.students,
-    durationSec: course.durationSec,
-    updatedAt: course.updatedAt,
-    thumbnail: course.thumbnail,
-    previewVideo: j(course.previewVideo),
-    outcomes: j(course.outcomes),
-    requirements: j(course.requirements),
-    tags: course.tags,
-    ...courseSearchColumns(course, instructor.name as Localized),
-    creditChannel: course.credit.channel,
-    featured: course.featured,
-    bestseller: course.bestseller,
-    status: course.status,
-    quiz: course.quiz ? j(course.quiz) : Prisma.DbNull,
-  };
+  const before = actor.audit && existing ? await readSnapshot(db, "courses", slug) : null;
+  const data = courseData(course, instructor.name as Localized);
   if (existing) await db.course.update({ where: { id: course.id }, data });
   else await db.course.create({ data: { id: course.id, ...data } });
-
-  for (const [si, s] of sections.entries()) {
-    const sd = { courseId: course.id, position: si, title: j(s.title) };
-    await db.section.upsert({ where: { id: s.id }, create: { id: s.id, ...sd }, update: sd });
-  }
-  for (const s of sections) {
-    for (const [li, l] of s.lessons.entries()) {
-      const ld = { sectionId: s.id, position: li, title: j(l.title), durationSec: l.durationSec, video: j(l.video), preview: l.preview, thumbnail: l.thumbnail ?? null };
-      await db.lesson.upsert({ where: { id: l.id }, create: { id: l.id, ...ld }, update: ld });
-    }
-  }
-  // lessons and sections removed in the builder disappear (and so does learners' progress on them)
-  await db.lesson.deleteMany({ where: { section: { courseId: course.id }, id: { notIn: lessonIds } } });
-  await db.section.deleteMany({ where: { courseId: course.id, id: { notIn: sectionIds } } });
+  await writeSections(db, course);
   await recountCourses(db, [course.instructorId, ...(existing ? [existing.instructorId] : [])]);
   // videos this course used before and no course uses now are deleted (a soft delete elsewhere keeps them)
   if (existing) await releaseUnusedAssets(db, uploadedAssetIds(existing));
+  if (actor.audit) {
+    await recordChange(db, actor.audit, {
+      table: "courses", key: slug, action: existing ? "update" : "create", entity: "course",
+      summary: `${existing ? "Updated" : "Created"} course “${course.title.en}” (${course.status})`,
+    }, before, await readSnapshot(db, "courses", slug));
+  }
 
   const saved = await db.course.findUniqueOrThrow({ where: { id: course.id }, include: courseInclude });
   return toCourse(saved, { includeQuiz: true });
 }
 
 export async function setStatus(actor: Actor, slug: string, status: CourseStatus, now = new Date()) {
-  const row = await getManaged(actor, slug);
-  await prisma.course.update({ where: { id: row.id }, data: { status, updatedAt: today(now) } });
-  await recountCourses(prisma, [row.instructorId]);
+  await prisma.$transaction(async (tx) => {
+    const row = await getManaged(actor, slug, tx);
+    await audited(tx, actor.audit, { table: "courses", key: slug, action: "update", entity: "course", summary: `Set “${(row.title as Localized).en}” to ${status}` }, async () => {
+      await tx.course.update({ where: { id: row.id }, data: { status, updatedAt: today(now) } });
+      await recountCourses(tx, [row.instructorId]);
+    });
+  });
   return getForEdit(actor, slug);
 }
 
 /** Soft delete: learners who already enrolled keep access, and an admin can restore it. */
 export async function deleteCourse(actor: Actor, slug: string, now = new Date()) {
-  const row = await getManaged(actor, slug);
-  await prisma.course.update({ where: { id: row.id }, data: { deletedAt: now } });
-  await recountCourses(prisma, [row.instructorId]);
+  await prisma.$transaction(async (tx) => {
+    const row = await getManaged(actor, slug, tx);
+    await audited(tx, actor.audit, { table: "courses", key: slug, action: "delete", entity: "course", summary: `Deleted course “${(row.title as Localized).en}”` }, async () => {
+      await tx.course.update({ where: { id: row.id }, data: { deletedAt: now } });
+      await recountCourses(tx, [row.instructorId]);
+    });
+  });
 }
 
 // ---------------------------------------------------------------- dashboard, students, analytics

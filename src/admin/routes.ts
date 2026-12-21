@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { requireRealAdmin } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
-import { CategoryBody, CouponBody, FeaturedBody, RefundBody, RevertBody, SlugBody, UserPatchSchema } from "../schemas/admin.js";
+import { ActAsBody, CategoryBody, CouponBody, FeaturedBody, RefundBody, RevertBody, SlugBody, UserPatchSchema } from "../schemas/admin.js";
 import * as c from "./controller.js";
 
 /** Every /admin endpoint checks the REAL user's role, so an admin who is acting as a student can still use them. */
@@ -49,3 +49,6 @@ adminRoutes.delete("/qa/:threadId", c.deleteQuestion);
 
 adminRoutes.get("/audit", c.audit);
 adminRoutes.post("/audit/:id/revert", validate({ body: RevertBody }), c.revertEntry);
+
+adminRoutes.post("/act-as", validate({ body: ActAsBody }), c.actAs);
+adminRoutes.post("/act-as/exit", c.exitActAs);

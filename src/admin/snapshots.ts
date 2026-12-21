@@ -118,7 +118,11 @@ async function apply(db: Tx, table: Table, key: string, value: unknown) {
       return;
     }
     case "instructors": {
-      if (value === null) return void (await db.instructor.deleteMany({ where: { id: key } }));
+      if (value === null) {
+        // users.instructorId is ON DELETE SET NULL, so the database would NOT stop this: an instructor account would silently lose its profile
+        if (await db.user.count({ where: { instructorId: key } })) throw new ApiError("conflict", "An account still uses this instructor profile");
+        return void (await db.instructor.deleteMany({ where: { id: key } }));
+      }
       const i = value as InstructorSnapshot;
       const data = { name: j(i.name), headline: j(i.headline), bio: j(i.bio), deletedAt: when(i.deletedAt) };
       await db.instructor.upsert({ where: { id: key }, create: { id: key, ...data }, update: data });

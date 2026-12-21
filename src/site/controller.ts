@@ -1,9 +1,18 @@
 import type { Request, Response } from "express";
+import { createCache } from "../lib/cache.js";
+import { sha256 } from "../lib/hash.js";
 import type { ContactInput } from "../schemas/user.js";
 import * as service from "./service.js";
 
+/** The same message from the same sender within 10 minutes is sent once (a double click or a retry is not a second email). */
+export const recentContact = createCache({ ttlMs: 10 * 60_000, max: 1000 });
+
 export async function contact(req: Request, res: Response) {
-  await service.sendContactMessage(req.body as ContactInput);
+  const input = req.body as ContactInput;
+  await recentContact.get(sha256(`${input.email.trim().toLowerCase()}\n${input.message}`), async () => {
+    await service.sendContactMessage(input); // a failed send is not remembered, so a retry sends it
+    return true;
+  });
   res.status(204).end();
 }
 

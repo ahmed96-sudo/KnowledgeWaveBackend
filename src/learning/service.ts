@@ -5,7 +5,7 @@ import { publicWhere } from "../catalog/visibility.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { ApiError } from "../lib/errors.js";
 import type { Localized } from "../lib/localized.js";
-import { prisma } from "../lib/prisma.js";
+import { prisma, type Tx } from "../lib/prisma.js";
 import type { ProfileInput, ReviewInput, Settings } from "../schemas/learning.js";
 import { XP } from "./gamification.js";
 import { notify, texts } from "./notify.js";
@@ -17,19 +17,18 @@ import { DEFAULT_SETTINGS } from "./user-data.js";
  * request) can never award the same XP, certificate or badge twice. `now` is injectable so the dev seed can backdate.
  * Phase 10b wraps this one function to audit what an admin does while acting as a learner.
  */
-export async function commit<T>(userId: string, now: Date, fn: (ctx: Ctx) => Promise<T>, settleWhen: (result: T) => boolean = () => true) {
-  return prisma.$transaction(
-    async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
-      let n = 0;
-      const ctx: Ctx = { tx, userId, now, tick: () => new Date(now.getTime() + n++) };
-      const xpBefore = await xpTotal(tx, userId);
-      const result = await fn(ctx);
-      const effects: Effects = settleWhen(result) ? await settle(ctx, xpBefore) : { xpGained: 0, newBadges: [] };
-      return { result, effects };
-    },
-    { timeout: 20_000 },
-  );
+export async function commit<T>(userId: string, now: Date, fn: (ctx: Ctx) => Promise<T>, settleWhen: (result: T) => boolean = () => true, outer?: Tx) {
+  const run = async (tx: Tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+    let n = 0;
+    const ctx: Ctx = { tx, userId, now, tick: () => new Date(now.getTime() + n++) };
+    const xpBefore = await xpTotal(tx, userId);
+    const result = await fn(ctx);
+    const effects: Effects = settleWhen(result) ? await settle(ctx, xpBefore) : { xpGained: 0, newBadges: [] };
+    return { result, effects };
+  };
+  // `outer` is the idempotency transaction: join it instead of opening another one
+  return outer ? run(outer) : prisma.$transaction(run, { timeout: 20_000 });
 }
 
 export const xpEvent = (ctx: Ctx, type: "lesson" | "course" | "review" | "quiz", amount: number, refId: string) =>
@@ -39,9 +38,9 @@ export const lessonsOf = (c: Prisma.CourseGetPayload<{ include: typeof courseInc
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const today = (now: Date) => now.toISOString().slice(0, 10);
 
-export async function loadCourse(slug: string) {
+export async function loadCourse(slug: string, db: Tx = prisma) {
   // soft-deleted courses still resolve: enrolled learners keep access to them
-  const course = await prisma.course.findUnique({ where: { slug }, include: courseInclude });
+  const course = await db.course.findUnique({ where: { slug }, include: courseInclude });
   if (!course) throw new ApiError("notFound", "Course not found");
   return course;
 }
@@ -120,9 +119,9 @@ export async function completeLesson(userId: string, courseSlug: string, lessonI
 }
 
 /** Resume position + watch time. Called every ~10 s while watching, so it only settles when a day first reaches 30 s of activity. */
-export async function savePosition(userId: string, input: { courseSlug: string; lessonId: string; positionSec: number; watchedSec: number; day: string }, now = new Date()) {
+export async function savePosition(userId: string, input: { courseSlug: string; lessonId: string; positionSec: number; watchedSec: number; day: string }, now = new Date(), tx?: Tx) {
   const { courseSlug, lessonId, day } = input;
-  const course = await loadCourse(courseSlug);
+  const course = await loadCourse(courseSlug, tx);
   if (!lessonsOf(course).some((l) => l.id === lessonId)) throw new ApiError("notFound", "Lesson not found in this course");
   await commit(
     userId,
@@ -145,19 +144,19 @@ export async function savePosition(userId: string, input: { courseSlug: string; 
       return before < 30 && before + add >= 30;
     },
     (crossed) => crossed,
+    tx,
   );
 }
 
 // ---------------------------------------------------------------- notes, wishlist, notifications
 
-export async function addNote(userId: string, n: { courseSlug: string; lessonId: string; atSec: number; text: string }, now = new Date()) {
-  const [enrolled, lesson] = await Promise.all([
-    prisma.enrollment.findUnique({ where: { userId_courseSlug: { userId, courseSlug: n.courseSlug } } }),
-    prisma.lesson.findFirst({ where: { id: n.lessonId, section: { course: { slug: n.courseSlug } } }, select: { id: true } }),
-  ]);
+export async function addNote(userId: string, n: { courseSlug: string; lessonId: string; atSec: number; text: string }, now = new Date(), tx?: Tx) {
+  const db = tx ?? prisma;
+  const enrolled = await db.enrollment.findUnique({ where: { userId_courseSlug: { userId, courseSlug: n.courseSlug } } });
+  const lesson = await db.lesson.findFirst({ where: { id: n.lessonId, section: { course: { slug: n.courseSlug } } }, select: { id: true } });
   if (!lesson) throw new ApiError("notFound", "Lesson not found in this course");
   if (!enrolled) throw new ApiError("forbidden", "You are not enrolled in this course");
-  const note = await prisma.note.create({ data: { userId, courseSlug: n.courseSlug, lessonId: n.lessonId, atSec: Math.floor(n.atSec), text: n.text, createdAt: now } });
+  const note = await db.note.create({ data: { userId, courseSlug: n.courseSlug, lessonId: n.lessonId, atSec: Math.floor(n.atSec), text: n.text, createdAt: now } });
   return { id: note.id, courseSlug: note.courseSlug, lessonId: note.lessonId, atSec: note.atSec, text: note.text, createdAt: note.createdAt.toISOString() };
 }
 

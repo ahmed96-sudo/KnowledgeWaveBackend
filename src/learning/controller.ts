@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { idempotent } from "../idempotency/index.js";
 import { auth } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 import { leaderboard } from "./leaderboard.js";
@@ -17,12 +18,13 @@ export const enroll = async (req: Request, res: Response) =>
 export const completeLesson = async (req: Request, res: Response) =>
   void res.json(await service.completeLesson(uid(req), body<{ courseSlug: string }>(req).courseSlug, String(req.params.lessonId)));
 
-export const saveProgress = async (req: Request, res: Response) => {
-  await service.savePosition(uid(req), body(req));
-  res.status(204).end();
-};
+/** `Idempotency-Key` honoured: watch time is additive, so a retried save must not count twice. */
+export const saveProgress = idempotent({}, async (req, tx) => {
+  await service.savePosition(uid(req), body(req), new Date(), tx);
+  return { status: 204 };
+});
 
-export const addNote = async (req: Request, res: Response) => void res.status(201).json(await service.addNote(uid(req), body(req)));
+export const addNote = idempotent({}, async (req, tx) => ({ status: 201, body: await service.addNote(uid(req), body(req), new Date(), tx) }));
 
 export const deleteNote = async (req: Request, res: Response) => {
   await service.deleteNote(uid(req), String(req.params.id));

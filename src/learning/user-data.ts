@@ -1,5 +1,5 @@
 import type { Tx } from "../lib/prisma.js";
-import { fromCents } from "../lib/money.js";
+import { toOrder } from "../commerce/mapper.js";
 import type { Localized } from "../lib/localized.js";
 import type { UserData } from "../schemas/learning.js";
 
@@ -34,18 +34,7 @@ export async function getUserData(db: Tx, userId: string): Promise<UserData> {
     lastLesson: Object.fromEntries(lastLessons.map((l) => [l.courseSlug, l.lessonId])),
     notes: notes.map((n) => ({ id: n.id, courseSlug: n.courseSlug, lessonId: n.lessonId, atSec: n.atSec, text: n.text, createdAt: iso(n.createdAt) })),
     wishlist: wishlist.map((w) => w.courseSlug),
-    orders: orders.map((o) => ({
-      id: o.id,
-      createdAt: iso(o.createdAt),
-      items: o.items.map((i) => ({ slug: i.courseSlug, title: i.title as Localized, price: fromCents(i.priceCents) })),
-      subtotal: fromCents(o.subtotalCents),
-      discount: fromCents(o.discountCents),
-      total: fromCents(o.totalCents),
-      ...(o.coupon ? { coupon: o.coupon } : {}),
-      cardBrand: o.cardBrand,
-      cardLast4: o.cardLast4,
-      status: o.status,
-    })),
+    orders: orders.map(toOrder),
     reviews: Object.fromEntries(
       reviews.map((r) => {
         const en = (r.comment as Localized).en;

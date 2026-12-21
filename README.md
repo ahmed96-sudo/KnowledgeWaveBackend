@@ -43,6 +43,11 @@ src/config.ts        validated env
 src/app.ts           express app (exported for Supertest) · src/server.ts starts it + hourly purge
 src/catalog/         public catalog: SQL filtering + facets + search, visibility rules, 60 s cache (routes → controller → service)
 src/learning/        /me/*: learner record, enrol, lessons, progress, notes, wishlist, reviews, XP/badges/streaks (settle)
+src/quiz/ src/qa/    server-graded quizzes; lesson Q&A threads
+src/commerce/        coupons and the mocked checkout (prices in cents, payment gateway boundary in payment.ts)
+src/idempotency/     the Idempotency-Key middleware
+src/instructor/      course builder (Draft -> Course), dashboard, students, questions, analytics
+src/uploads/         video upload flow, authorised streaming with Range support, cleanup of unused videos
 src/auth/            sessions, passwords, register/login/logout/me, change + reset password   (routes → controller → service)
 src/site/            contact form + newsletter                                                  (routes → controller → service)
 src/lib/             errors (ApiError + codes), prisma client, mail (nodemailer → Mailpit), money, slug, localized, purge
@@ -85,6 +90,26 @@ prisma/              schema + migrations
 
 Bilingual content is stored as JSONB `{ "en": "...", "ar": "..." }` (the exact API shape). The supported/required locales live in one place: `src/lib/localized.ts`. Adding a language = append it to `LOCALES` (stays optional, falls back to `en`), add its text to the backend-generated notification templates, and do the frontend side; no DB migration.
 
+## Idempotency keys (for the frontend session)
+
+Send `Idempotency-Key: <uuid>` (one per user intention, the same key on a retry). A repeat returns the stored response with `Idempotent-Replay: true` and does nothing twice. Same key + different request: `422 idempotencyKeyReuse`; still running: `409 requestInProgress`. Keys are per user and kept 24 h; a decline or other 4xx outcome is stored too, so after a declined card use a NEW key.
+
+| Endpoint | Key |
+|---|---|
+| `POST /api/me/orders` (checkout) | **required** (`422 validation` without it) |
+| `POST /api/courses/:slug/quiz-attempts` | optional |
+| `PUT /api/me/progress` | optional (watch time is additive, so a retried save would double-count) |
+| `POST /api/me/notes` | optional |
+| `POST /api/courses/:slug/lessons/:lessonId/qa`, `POST /api/qa/:threadId/replies` | optional |
+| `POST /api/instructor/courses` | optional |
+| `POST /api/admin/orders/:orderId/refund` | optional (arrives with the admin phase) |
+
+`POST /contact` and `POST /newsletter` have no key: guests have no account to scope it to. They are protected by per-IP, per-email and global rate limits, duplicate-message suppression (same sender + message within 10 minutes is sent once), and length caps. A CAPTCHA or a hidden honeypot field in the form would be the next step and is frontend work.
+
+## Videos
+
+`POST /api/uploads/videos` (`{ fileName, mimeType, sizeBytes }`) -> `PUT <uploadUrl>` with the raw bytes (header `Content-Type` = the mime type, `X-Requested-With: fetch`, `Content-Length` = the size) -> `POST /api/uploads/videos/:assetId/complete` (`{ durationSec, thumbnail? }`). Then use `{ type: "upload", assetId }` in a lesson. Playback: `<video src="/api/assets/:assetId/stream">` (Range supported; the session cookie decides who may play). Videos a course no longer uses are deleted when it is saved; unfinished uploads older than a day are purged hourly. Files live in `storage/` (git-ignored); the PUT step is the part that becomes a presigned S3/R2 URL later.
+
 ## Frontend work still to do (when the backend is finished)
 
 1. Switch the frontend's `/api/v1` to `/api` (Next rewrite, fetch base, asset stream URL in `docs/CONNECT_BACKEND.md`).
@@ -93,4 +118,7 @@ Bilingual content is stored as JSONB `{ "en": "...", "ar": "..." }` (the exact A
 4. While acting as another user, show a notice on the change-password form: "You are acting as another user: this changes your admin password" (the endpoint changes the real admin's password). There is no admin settings page today.
 5. Client side of `Idempotency-Key` headers (`docs/CONNECT_BACKEND.md` §6a).
 6. **Handle zero quiz questions.** On a fresh server there is no quiz bank, so a course without its own quiz returns `{ questions: [] }` from `GET /courses/:slug/quiz`. `components/player/quiz-page.tsx` divides by `questions.length` (progress bar, time limit) and has no empty state: hide the quiz step / show "this course has no quiz" when the list is empty (also the quiz link in `curriculum-sidebar.tsx` and the player). Instructors write quizzes in the course builder.
-7. Check the homepage empty states for **roadmaps and testimonials** (no admin screens exist for them, so they start empty on a fresh server).
+7. Course-builder saves can fail with `422 validation` whose `details` are `{ step, key }` pairs (the builder's steps `basics`, `curriculum`, `quiz`, `pricing`), not `{ path, message }`.
+8. The quiz result screen reads `result.correct` (the right option of each question, sent only after grading); the leaderboard shows other learners as "First L."; the instructor dashboard and students list now show real numbers only (smaller than the mock's blended demo data).
+9. The video upload helper must send `X-Requested-With: fetch` on the `PUT` and the `complete` call.
+10. Check the homepage empty states for **roadmaps and testimonials** (no admin screens exist for them, so they start empty on a fresh server).

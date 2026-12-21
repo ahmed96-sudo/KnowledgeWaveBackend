@@ -8,7 +8,9 @@ import express from "express";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApiError } from "../src/lib/errors.js";
+import { errorHandler } from "../src/middleware/error.js";
 import { writeStream } from "../src/uploads/storage.js";
+import { sendVideo } from "../src/uploads/stream.js";
 
 let dir: string;
 beforeAll(async () => void (dir = await mkdtemp(path.join(os.tmpdir(), "kw-mech-"))));
@@ -43,13 +45,13 @@ describe("writeStream", () => {
   });
 });
 
-describe("sendFile (what /assets/:id/stream uses) answers Range requests", () => {
+describe("sendVideo (what /assets/:id/stream uses) answers Range requests", () => {
   const bytes = Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 251));
   const app = express();
   const file = () => path.join(dir, "movie.bin");
-  app.get("/v", (_req, res, next) =>
-    res.sendFile(file(), { acceptRanges: true, headers: { "Content-Type": "video/mp4", "X-Content-Type-Options": "nosniff" } }, (e) => e && next(e)),
-  );
+  app.get("/v", async (_req, res) => sendVideo(res, file(), "video/mp4"));
+  app.get("/missing", async (_req, res) => sendVideo(res, path.join(dir, "nope.bin"), "video/mp4"));
+  app.use(errorHandler); // the same error handler as the real app: a 416 must NOT become a 500
   const binary = (res: NodeJS.ReadableStream, cb: (e: Error | null, b: Buffer) => void) => {
     const chunks: Buffer[] = [];
     res.on("data", (c: Buffer) => chunks.push(c));
@@ -73,6 +75,13 @@ describe("sendFile (what /assets/:id/stream uses) answers Range requests", () =>
     expect((part.body as Buffer).equals(bytes.subarray(10, 100))).toBe(true);
     expect((await get("bytes=990-")).headers["content-range"]).toBe("bytes 990-999/1000");
     expect((await get("bytes=-100")).headers["content-range"]).toBe("bytes 900-999/1000");
-    expect((await get("bytes=5000-6000")).status).toBe(416);
+    const beyond = await get("bytes=5000-6000");
+    expect([beyond.status, beyond.headers["content-range"]]).toEqual([416, "bytes */1000"]);
+    expect((await get("bytes=999999999999-")).status).toBe(416);
+  });
+
+  it("a file that has disappeared from disk is a 404 in our error format", async () => {
+    const res = await request(app).get("/missing");
+    expect([res.status, res.body.error.code]).toEqual([404, "notFound"]);
   });
 });

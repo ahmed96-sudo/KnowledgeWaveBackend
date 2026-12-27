@@ -3,6 +3,7 @@ import { config } from "./config.js";
 import { log, logError } from "./lib/log.js";
 import { prisma } from "./lib/prisma.js";
 import { purgeExpired } from "./lib/purge.js";
+import { closeRedis } from "./lib/redis.js";
 
 const server = createApp().listen(config.PORT, () => {
   log("info", { message: `KnowledgeWave API listening on http://localhost:${config.PORT}/api`, env: config.NODE_ENV });
@@ -23,6 +24,7 @@ async function shutdown(signal: string) {
   setTimeout(() => process.exit(1), 25_000).unref(); // do not wait for ever
   server.close(async () => {
     await prisma.$disconnect().catch(() => {});
+    await closeRedis();
     process.exit(0);
   });
   server.closeIdleConnections();

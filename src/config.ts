@@ -21,6 +21,8 @@ const EnvSchema = z.object({
   MAIL_FROM: z.string().default("KnowledgeWave <no-reply@knowledgewave.dev>"),
   // Support inbox that receives contact-form messages
   CONTACT_TO: z.string().default("support@knowledgewave.dev"),
+  // Optional. Set it (e.g. redis://localhost:6379) and the catalog cache and rate limits live in Redis; empty = in memory
+  REDIS_URL: z.string().default(""),
   STORAGE_DIR: z.string().default("./storage"),
   MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(524_288_000),
 });

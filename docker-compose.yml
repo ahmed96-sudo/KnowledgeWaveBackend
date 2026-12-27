@@ -31,6 +31,20 @@ services:
     ports:
       - "1025:1025" # SMTP
       - "8025:8025" # web UI
+  # Optional: only used when REDIS_URL=redis://localhost:6379 is set in .env (catalog cache + rate limits).
+  # A cache is disposable, so there is no volume and nothing is written to disk.
+  redis:
+    image: redis:8-alpine
+    container_name: knowledgewave_redis
+    restart: always
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   kw_pgdata:

@@ -89,6 +89,22 @@ prisma/              schema + migrations
 - If the browser reaches the API through the Next.js rewrite, the API sees Next's address: count Next as a proxy in `TRUST_PROXY` (1 = only Next, 2 = nginx + Next), otherwise all users share one rate-limit bucket.
 - Create the first admin with `npm run seed:base`; never run `npm run seed` in production (it refuses).
 
+## Redis (optional)
+
+Without `REDIS_URL` nothing changes: the catalog cache and the rate limits live in memory, per process. With it, both live in Redis and are shared by every API instance (and survive a restart).
+
+```bash
+docker compose up -d redis        # only adds the redis container; db/adminer/mail and the Postgres volume are untouched
+# .env:  REDIS_URL=redis://localhost:6379      (then restart `npm run dev`)
+redis-cli -h localhost keys 'kw:*'  # or: docker exec knowledgewave_redis redis-cli keys 'kw:*'
+```
+
+- **Catalog cache** (`src/lib/cache.ts`): JSON under `kw:catalog:<key>` with a 60 s `PX` expiry. Every write to a catalog model clears it with `SCAN` + `UNLINK` on that prefix only (never `FLUSHDB`).
+- **Rate limits** (`src/middleware/rate-limit.ts`): `rate-limit-redis`, one key prefix per limiter (`kw:rl:<name>:`), so every `createLimiter` call needs a unique `name`.
+- **Redis is an accelerator, not a dependency**: commands fail fast when it is unreachable (no offline queue), the cache then loads from Postgres, the limiter lets requests through (`passOnStoreError`), the problem is logged at most once every 30 s, and the client reconnects by itself.
+- Sessions stay in Postgres on purpose. In production use a managed Redis with a password/TLS: `REDIS_URL=rediss://:password@host:6379`.
+- Tests: `test/redis-cache.test.ts` (fake client, always runs) and `test/redis-integration.test.ts` (real server; runs only when `TEST_REDIS_URL` is set, otherwise skipped). `npm test` never uses `REDIS_URL`.
+
 ## Admin and the audit log in short
 
 - Every `/api/admin/*` route checks the **real** user's role (`requireRealAdmin`), so an admin who is acting as a student can still use them. Course create/edit/status/delete reuse the `/api/instructor/*` endpoints (admins pass `canManage` and may pick `draft.instructorId`).
@@ -127,7 +143,7 @@ docker exec -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD='a-long-password' -
 
 | Limit | Why it is fine for now | Way out |
 |---|---|---|
-| Rate limiter and the 60 s catalog cache are **in memory, per process** | one API process; a restart only forgets counters | several instances: a shared store (Redis/Postgres) for the limiter; the cache then needs the same or a shorter TTL |
+| Rate limiter and the 60 s catalog cache are **in memory, per process** unless `REDIS_URL` is set | one API process; a restart only forgets counters | set `REDIS_URL` (see "Redis"): both become shared |
 | Catalog cache can serve data up to 60 s old in a write/commit race | bounded by the TTL | shorter TTL or invalidate after commit |
 | Streak days of XP events are **UTC** | the server does not know the learner's timezone (watch-time days use the client's day) | send the learner's timezone and store the local day on each XP event |
 | Contact/newsletter limits include a **global** cap | an attacker can use it up for an hour (nothing is lost, real people see a 429) | CAPTCHA or a honeypot field in the forms (frontend) |

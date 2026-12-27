@@ -10,6 +10,8 @@ export default defineConfig({
     // Tests never touch the dev database: DATABASE_URL is redirected to the test DB
     env: {
       NODE_ENV: "test",
+      // the app never uses Redis in tests (a REDIS_URL in .env must not leak in); the Redis tests use TEST_REDIS_URL
+      REDIS_URL: "",
       // uploaded test videos go to a temporary folder, never to ./storage
       STORAGE_DIR: path.join(os.tmpdir(), "kw-test-storage"),
       DATABASE_URL:

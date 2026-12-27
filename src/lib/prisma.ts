@@ -17,7 +17,7 @@ export const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionStrin
     $allModels: {
       async $allOperations({ model, operation, args, query }) {
         const result = await query(args);
-        if (CATALOG_MODELS.has(model) && !READ_OPERATIONS.has(operation)) catalogCache.clear();
+        if (CATALOG_MODELS.has(model) && !READ_OPERATIONS.has(operation)) await catalogCache.clear();
         return result;
       },
     },

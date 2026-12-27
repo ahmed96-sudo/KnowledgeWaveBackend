@@ -13,7 +13,7 @@ const CheckoutBody = z.object({
   coupon: z.string().max(40).optional(),
 });
 
-const couponLimit = createLimiter({ windowMs: 60_000, limit: 30 }); // stops guessing codes
+const couponLimit = createLimiter({ windowMs: 60_000, limit: 30, name: "coupon" }); // stops guessing codes
 
 export const commerceRoutes = Router();
 

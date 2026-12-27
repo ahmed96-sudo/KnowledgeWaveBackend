@@ -7,10 +7,10 @@ import { ForgotSchema, LoginSchema, RegisterSchema } from "../schemas/user.js";
 import * as c from "./controller.js";
 
 const HOUR = 3_600_000;
-const loginLimit = createLimiter({ windowMs: 15 * 60_000, limit: 10 });
-const registerLimit = createLimiter({ windowMs: HOUR, limit: 10 });
-const forgotLimit = createLimiter({ windowMs: HOUR, limit: 5 });
-const resetLimit = createLimiter({ windowMs: HOUR, limit: 10 });
+const loginLimit = createLimiter({ windowMs: 15 * 60_000, limit: 10, name: "login" });
+const registerLimit = createLimiter({ windowMs: HOUR, limit: 10, name: "register" });
+const forgotLimit = createLimiter({ windowMs: HOUR, limit: 5, name: "forgot" });
+const resetLimit = createLimiter({ windowMs: HOUR, limit: 10, name: "reset" });
 
 const password8 = z.string().min(8, { message: "passwordShort8" });
 const ChangePasswordSchema = z.object({ current: z.string().min(1, { message: "required" }), next: password8 });

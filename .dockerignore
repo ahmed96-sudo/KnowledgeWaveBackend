@@ -12,7 +12,5 @@ dist
 .DS_Store
 docker
 docker-compose.yml
-docs
 README.md
-BACKEND_SPEC.md
 vitest.config.ts

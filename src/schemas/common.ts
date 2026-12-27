@@ -1,4 +1,4 @@
-// Appendix A of BACKEND_SPEC.md (verbatim from the frontend's src/lib/schemas/common.ts), except that
+// Appendix A of API_CONTRACT.md (verbatim from the frontend's src/lib/schemas/common.ts), except that
 // LocalizedSchema lives in src/lib/localized.ts so there is one definition and one LOCALES list.
 import { z } from "zod";
 export { LocalizedSchema, type Localized } from "../lib/localized.js";

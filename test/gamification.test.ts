@@ -1,4 +1,4 @@
-// DB-free: the XP, level, streak and badge rules (BACKEND_SPEC §6.3 / the frontend's gamification.ts).
+// DB-free: the XP, level, streak and badge rules (API_CONTRACT §6.3 / the frontend's gamification.ts).
 import { describe, expect, it } from "vitest";
 import { BADGES, XP, activeDays, bestStreak, levelFromXp, utcDay, xpForLevel, type Snapshot } from "../src/learning/gamification.js";
 import { texts } from "../src/learning/notify.js";

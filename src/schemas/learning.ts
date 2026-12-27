@@ -1,4 +1,4 @@
-// Appendix A of BACKEND_SPEC.md (from the frontend's src/lib/schemas/learning.ts). `PasswordChangeSchema` is left out:
+// Appendix A of API_CONTRACT.md (from the frontend's src/lib/schemas/learning.ts). `PasswordChangeSchema` is left out:
 // the API body is just { current, next }.
 import { z } from "zod";
 import { LocalizedSchema } from "./common.js";

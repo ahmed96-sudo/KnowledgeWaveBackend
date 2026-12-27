@@ -1,4 +1,4 @@
-// KnowledgeWave data model (BACKEND_SPEC §3).
+// KnowledgeWave data model (API_CONTRACT §3).
 // Conventions:
 //  - Bilingual fields are JSONB `Localized` objects ({ "en": "...", "ar": "..." }), exactly the API shape. Adding a
 //    language needs no migration: add it to LOCALES in src/lib/localized.ts. Zod enforces the required locales on write.

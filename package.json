@@ -1,6 +1,22 @@
 {
   "name": "knowledgewave-backend",
   "version": "0.1.0",
+  "description": "REST API for the KnowledgeWave bilingual e-learning platform: Express 5, TypeScript, Prisma 7, PostgreSQL, optional Redis.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ahmed96-sudo/KnowledgeWaveBackend.git"
+  },
+  "keywords": [
+    "express",
+    "typescript",
+    "prisma",
+    "postgresql",
+    "redis",
+    "rest-api",
+    "e-learning",
+    "vitest",
+    "docker"
+  ],
   "private": true,
   "type": "module",
   "engines": {

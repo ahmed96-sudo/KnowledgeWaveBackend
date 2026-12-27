@@ -17,7 +17,7 @@ export async function validateCoupon(code: string) {
 }
 
 /**
- * Mock checkout (BACKEND_SPEC §6.4): validate the card, price the cart from CURRENT prices (never trust the client),
+ * Mock checkout (API_CONTRACT §6.4): validate the card, price the cart from CURRENT prices (never trust the client),
  * create the order with a snapshot of titles and prices, enrol the learner, notify, settle. One transaction.
  */
 export async function checkout(userId: string, input: { slugs: string[]; card: CheckoutInput; coupon?: string }, now = new Date(), tx?: Tx) {

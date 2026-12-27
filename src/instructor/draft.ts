@@ -18,7 +18,7 @@ const DraftLesson = z.object({
 const DraftSection = z.object({ id: z.string().min(1).max(100), title: DraftL, lessons: z.array(DraftLesson).max(200) });
 const DraftQuestion = z.object({ id: z.string().min(1).max(100), q: DraftL, options: z.array(DraftL).max(10), answer: z.number().int() });
 
-/** BACKEND_SPEC Appendix B: the body of POST/PUT /instructor/courses. */
+/** API_CONTRACT Appendix B: the body of POST/PUT /instructor/courses. */
 export const DraftSchema = z.object({
   slug: z.string().optional(), // ignored on create (the server decides) and on update (it never changes)
   instructorId: z.string().min(1),
@@ -104,7 +104,7 @@ export function placeholderThumb(title: string): string {
 export type ExistingStats = { id: string; rating: number; ratingCount: number; students: number; featured: boolean; bestseller: boolean };
 
 /**
- * Draft -> the Course that is stored and served (BACKEND_SPEC §7.1). Call validateDraft first: it assumes at least one lesson.
+ * Draft -> the Course that is stored and served (API_CONTRACT §7.1). Call validateDraft first: it assumes at least one lesson.
  * Mirrors languages, drops empty sections, guarantees a free preview, caps the YouTube preview at 3 minutes,
  * sums the duration, picks the thumbnail, keeps the statistics of an existing course. `slug` is decided by the caller.
  */

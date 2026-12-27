@@ -30,7 +30,7 @@ const j = (v: unknown) => v as Prisma.InputJsonValue;
 
 /**
  * Loads seed/*.json into the database. Every row is an upsert, so running it twice is safe (and resets seeded rows).
- * The dev learner history for u-student is added in Phase 5, when the real learner services exist.
+ * The dev learner history for u-student is added afterwards by src/seed-demo.ts, through the real learner services.
  */
 export async function seedAll(db: Db = prisma) {
   assertDemoSeedAllowed(config.NODE_ENV);

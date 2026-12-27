@@ -1,4 +1,4 @@
-/** Error codes are what the frontend switches on (BACKEND_SPEC §2.3): do not rename them. */
+/** Error codes are what the frontend switches on (API_CONTRACT §2.3): do not rename them. */
 const STATUS = {
   invalidCredentials: 401,
   unauthenticated: 401,

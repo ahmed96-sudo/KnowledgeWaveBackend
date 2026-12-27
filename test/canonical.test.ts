@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canonical, sameValue } from "../src/admin/canonical.js";
 
-describe("canonical equality (BACKEND_SPEC §8.1)", () => {
+describe("canonical equality (API_CONTRACT §8.1)", () => {
   it("ignores key order at every depth", () => {
     expect(sameValue({ a: 1, b: { c: [1, { y: 1, x: 2 }], d: null } }, { b: { d: null, c: [1, { x: 2, y: 1 }] }, a: 1 })).toBe(true);
   });

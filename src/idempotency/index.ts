@@ -54,7 +54,7 @@ async function acquire(userId: string, key: string, method: string, path: string
 const send = (res: Response, { status, body }: Outcome) => (body === undefined || body === null ? void res.status(status).end() : void res.status(status).json(body));
 
 /**
- * Makes a request that creates something (or moves money) safe to repeat (BACKEND_SPEC §2.6). The client sends the same
+ * Makes a request that creates something (or moves money) safe to repeat (API_CONTRACT §2.6). The client sends the same
  * `Idempotency-Key` for the same intention:
  *  - first time: `work` runs and its outcome is stored IN THE SAME TRANSACTION as its changes, so a crash can never
  *    leave a charge without its stored result;

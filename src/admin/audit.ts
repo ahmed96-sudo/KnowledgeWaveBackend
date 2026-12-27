@@ -76,7 +76,7 @@ export async function listAudit(limit?: number): Promise<AuditEntry[]> {
 }
 
 /**
- * Reverts one entry by writing its `before` back (BACKEND_SPEC §8.1). The revert is itself an entry, so reverting a
+ * Reverts one entry by writing its `before` back (API_CONTRACT §8.1). The revert is itself an entry, so reverting a
  * revert is "redo". Refuses (409 `conflict`) when table[key] is no longer what the entry left behind, unless `force`.
  */
 export function revert(ctx: AuditCtx, id: string, force: boolean): Promise<AuditEntry> {

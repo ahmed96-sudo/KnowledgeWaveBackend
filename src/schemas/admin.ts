@@ -1,4 +1,4 @@
-// Appendix A of BACKEND_SPEC.md (from the frontend's src/lib/schemas/admin.ts), plus the admin request bodies.
+// Appendix A of API_CONTRACT.md (from the frontend's src/lib/schemas/admin.ts), plus the admin request bodies.
 import { z } from "zod";
 import { CategorySchema } from "./course.js";
 import { RoleSchema } from "./common.js";

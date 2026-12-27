@@ -11,7 +11,7 @@ import type { UserData } from "../schemas/learning.js";
 import { lockLearner, replaceLearnerData } from "./learner.js";
 
 /**
- * BACKEND_SPEC §8.1: every admin change is "set table[key] to a value". `readSnapshot` gives the current value of
+ * API_CONTRACT §8.1: every admin change is "set table[key] to a value". `readSnapshot` gives the current value of
  * one entry (null = it does not exist) and `applySnapshot` writes one back. Normal writes and reverts both read
  * snapshots through here, so what an audit entry says "after" is exactly what a later read produces.
  *

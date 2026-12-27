@@ -71,7 +71,7 @@ export async function completeUpload(userId: string, assetId: string, input: { d
 
 // ---------------------------------------------------------------- playback
 
-/** Who may play an asset: BACKEND_SPEC §9. */
+/** Who may play an asset: API_CONTRACT §9. */
 export async function canStream(viewer: Viewer, asset: { id: string; ownerUserId: string }): Promise<boolean> {
   const [lessons, previews] = await Promise.all([
     prisma.lesson.findMany({ where: { video: { path: ["assetId"], equals: asset.id } }, select: { preview: true, section: { select: { course: { select: { slug: true, status: true, deletedAt: true } } } } } }),

@@ -1,4 +1,4 @@
-// Needs the test database (docker compose up). BACKEND_SPEC §2.6.
+// Needs the test database (docker compose up). API_CONTRACT §2.6.
 import { randomUUID } from "node:crypto";
 import express from "express";
 import request from "supertest";

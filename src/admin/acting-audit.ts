@@ -7,7 +7,7 @@ import { lockLearner } from "./learner.js";
 
 /**
  * While a real admin is acting as a learner, what they do to that learner's record is written to the audit log as an
- * `update` of `users[<learner>]` with the whole record before and after (BACKEND_SPEC §8.1), so it can be reverted.
+ * `update` of `users[<learner>]` with the whole record before and after (API_CONTRACT §8.1), so it can be reverted.
  *
  * Wrap the service call of every endpoint that changes the record (enrol, complete a lesson, note, wishlist, review,
  * quiz, order, profile; not progress saves, note deletes, notification reads or settings). When an admin is acting,

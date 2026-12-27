@@ -1,6 +1,8 @@
 # KnowledgeWave Backend
 
-Express 5 + TypeScript + Prisma 7 + PostgreSQL. Contract: [`BACKEND_SPEC.md`](./BACKEND_SPEC.md). All routes are under **`/api`** (no `/v1`).
+[![CI](https://github.com/ahmed96-sudo/KnowledgeWaveBackend/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmed96-sudo/KnowledgeWaveBackend/actions/workflows/ci.yml)
+
+REST API of the KnowledgeWave e-learning platform: Express 5 + TypeScript + Prisma 7 + PostgreSQL (optional Redis). The front end lives in [ahmed96-sudo/KnowledgeWave](https://github.com/ahmed96-sudo/KnowledgeWave); the API contract both sides follow is its [`docs/API_CONTRACT.md`](https://github.com/ahmed96-sudo/KnowledgeWave/blob/main/docs/API_CONTRACT.md) (endpoints, shapes, error codes, rules). All routes are under **`/api`** (no `/v1`). See [Front end](#front-end) to run both together.
 
 ## Run it
 
@@ -12,7 +14,10 @@ npx prisma migrate dev          # applies prisma/migrations to the dev DB
 npm run seed                    # DEV ONLY: demo catalog, demo accounts, coupons, demo student history (safe to run again)
 npm run dev                     # http://localhost:4000/api/health
 npm test                        # Vitest + Supertest (uses the knowledgewave_test DB)
+npm run typecheck               # tsc --noEmit
 ```
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) runs the type check and the whole test suite against Postgres and Redis service containers, and builds the Docker image. Nothing in the tests needs the internet, Mailpit or a real SMTP server (mail is mocked).
 
 - Adminer: http://localhost:8080 (System: PostgreSQL, **Server: `db`**, user/password: `postgres`, DB: `knowledgewave`)
 - Mailpit inbox: http://localhost:8025 (password-reset and newsletter emails land here; the contact form goes to `CONTACT_TO`)
@@ -32,7 +37,7 @@ npm test                        # Vitest + Supertest (uses the knowledgewave_tes
 | `npm run seed` | development / test only (**refuses when `NODE_ENV=production`**, demo passwords are public) | catalog (categories, instructors, 26 courses, reviews, roadmaps, testimonials, quiz bank, Q&A), 3 demo accounts, coupons `WAVE10`/`STUDENT20`, the demo student's learning history |
 | `ADMIN_EMAIL=… ADMIN_PASSWORD=… [ADMIN_NAME=…] npm run seed:base` | any environment, including production | only the first admin account (password 12+ characters). Create-only: re-running never resets an existing admin |
 
-On a fresh server everything else (categories, courses, coupons...) is created from the admin screens. **There is no quiz bank on a fresh server**: courses without their own quiz have no quiz (see the frontend list below). Roadmaps and testimonials have no admin screens either, so they start empty.
+On a fresh server everything else (categories, courses, coupons...) is created from the admin screens. **There is no quiz bank on a fresh server**: courses without their own quiz have no quiz (the course builder lets instructors write one, and the front end shows a "no quiz" state). Roadmaps and testimonials have no admin screens either, so they start empty.
 
 Demo accounts (password `demo1234`): `student@knowledgewave.dev`, `instructor@knowledgewave.dev`, `admin@knowledgewave.dev`.
 
@@ -53,7 +58,7 @@ src/auth/            sessions, passwords, register/login/logout/me, change + res
 src/site/            contact form + newsletter                                                  (routes → controller → service)
 src/lib/             errors (ApiError + codes), prisma client, mail (nodemailer → Mailpit), money, slug, localized, purge
 src/middleware/      validate (Zod), csrf, auth guards (requireAuth / requireRole / requireRealAdmin), rate limits, errors, request id + access log
-src/schemas/         Zod contracts copied from the frontend (BACKEND_SPEC Appendix A)
+src/schemas/         Zod contracts copied from the front end (API_CONTRACT Appendix A)
 src/seed.ts          loads seed/*.json (prisma/seed.ts is the runner)
 storage/             uploaded files (contents git-ignored, folder kept)
 prisma/              schema + migrations
@@ -71,7 +76,7 @@ prisma/              schema + migrations
 
 - Every action runs in one transaction behind a per-learner advisory lock (no double XP, certificate or badge from two tabs). The "settle" step then awards badges and level-up notifications and returns `Effects`.
 - Streak days for XP events use UTC (the server does not know the learner's timezone); watch-time days use the day the client sends.
-- Reviews and progress require enrolment. Paid courses are enrolled by checkout (Phase 7), except by a real admin.
+- Reviews and progress require enrolment. Paid courses are enrolled by checkout, except by a real admin.
 
 ## Auth in short
 
@@ -146,7 +151,7 @@ docker exec -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD='a-long-password' -
 | Rate limiter and the 60 s catalog cache are **in memory, per process** unless `REDIS_URL` is set | one API process; a restart only forgets counters | set `REDIS_URL` (see "Redis"): both become shared |
 | Catalog cache can serve data up to 60 s old in a write/commit race | bounded by the TTL | shorter TTL or invalidate after commit |
 | Streak days of XP events are **UTC** | the server does not know the learner's timezone (watch-time days use the client's day) | send the learner's timezone and store the local day on each XP event |
-| Contact/newsletter limits include a **global** cap | an attacker can use it up for an hour (nothing is lost, real people see a 429) | CAPTCHA or a honeypot field in the forms (frontend) |
+| Contact/newsletter limits include a **global** cap | an attacker can use it up for an hour (nothing is lost, real people see a 429) | the front end's hidden honeypot field already stops simple bots that fill the form; someone posting straight to the API is only stopped by these limits, so add a CAPTCHA if it matters |
 | Audit log list returns **all** entries | an admin screen with a few thousand rows is fine | paging (`?before=<id>&limit=`) when it grows |
 | Reverting a learner record does not recompute course ratings; deleted video files are not restored | same as hiding a review | recompute counters in `replaceLearnerData` |
 | Uploads: no `ffprobe`, the browser reports the duration; files on local disk | magic-byte check protects against wrong types | S3/R2 presigned URLs (the PUT step is where it plugs in) |
@@ -172,12 +177,20 @@ Send `Idempotency-Key: <uuid>` (one per user intention, the same key on a retry)
 | `POST /api/instructor/courses` | optional |
 | `POST /api/admin/orders/:orderId/refund` | optional (a double click with the same key answers the stored 204 instead of `422 invalid`) |
 
-`POST /contact` and `POST /newsletter` have no key: guests have no account to scope it to. They are protected by per-IP, per-email and global rate limits, duplicate-message suppression (same sender + message within 10 minutes is sent once), and length caps. A CAPTCHA or a hidden honeypot field in the form would be the next step and is frontend work.
+`POST /contact` and `POST /newsletter` have no key: guests have no account to scope it to. They are protected by per-IP, per-email and global rate limits, duplicate-message suppression (same sender + message within 10 minutes is sent once), and length caps. The front end's contact and newsletter forms also carry a hidden honeypot field (a bot that fills it is never sent to the API); a CAPTCHA would be the next step.
 
 ## Videos
 
 `POST /api/uploads/videos` (`{ fileName, mimeType, sizeBytes }`) -> `PUT <uploadUrl>` with the raw bytes (header `Content-Type` = the mime type, `X-Requested-With: fetch`, `Content-Length` = the size) -> `POST /api/uploads/videos/:assetId/complete` (`{ durationSec, thumbnail? }`). Then use `{ type: "upload", assetId }` in a lesson. Playback: `<video src="/api/assets/:assetId/stream">` (Range supported; the session cookie decides who may play). Videos a course no longer uses are deleted when it is saved; unfinished uploads older than a day are purged hourly. Files live in `storage/` (git-ignored); the PUT step is the part that becomes a presigned S3/R2 URL later.
 
-## Frontend work still to do
+## Front end
 
-Integration notes for the front end (connect + improvements): **[`docs/FRONTEND_SESSION_PROMPT.md`](./docs/FRONTEND_SESSION_PROMPT.md)**. Background and the endpoint/behaviour differences: **[`docs/FRONTEND_HANDOFF.md`](./docs/FRONTEND_HANDOFF.md)**. The most important one: the frontend does not send `Idempotency-Key` headers yet, so checkout, quiz submission, progress saves and course creation are not protected against duplicates until it does (`docs/CONNECT_BACKEND.md` §6a in the frontend repo).
+The web app is [ahmed96-sudo/KnowledgeWave](https://github.com/ahmed96-sudo/KnowledgeWave) (Next.js). It runs on an in-browser mock by default and talks to this API in `http` mode. To run both locally:
+
+1. Backend (this repo): `docker compose up -d`, `npx prisma migrate dev`, `npm run seed`, `npm run dev` (http://localhost:4000).
+2. Front end, in `.env`: `NEXT_PUBLIC_API_MODE=http`, `API_ORIGIN=http://localhost:4000`, `NEXT_PUBLIC_UPLOAD_ORIGIN=http://localhost:4000`; run it on **port 3000**, because the API's `CORS_ORIGIN` is `http://localhost:3000`.
+
+Things to know when connecting:
+- The browser talks to the Next origin and `/api/*` is rewritten to `API_ORIGIN`. Video uploads are the exception: they go straight to the API (`NEXT_PUBLIC_UPLOAD_ORIGIN`) because Next's rewrite refuses request bodies over 10 MB.
+- The session cookie is `SameSite=Lax`, so the app and the API must be on the same site (e.g. `app.example.com` and `api.example.com`).
+- Every non-GET request needs `X-Requested-With: fetch`; the front end's HTTP client sends it, and the idempotency keys listed above.

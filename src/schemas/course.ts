@@ -1,4 +1,4 @@
-// Appendix A of BACKEND_SPEC.md (verbatim from the frontend's src/lib/schemas/course.ts).
+// Appendix A of API_CONTRACT.md (verbatim from the frontend's src/lib/schemas/course.ts).
 import { z } from "zod";
 import { LevelSchema, LocalizedSchema, VideoSourceSchema } from "./common.js";
 

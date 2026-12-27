@@ -1,4 +1,4 @@
-/** The platform keeps 15% of every sale; instructors see 85% (BACKEND_SPEC §7.2). */
+/** The platform keeps 15% of every sale; instructors see 85% (API_CONTRACT §7.2). */
 export const INSTRUCTOR_SHARE = 0.85;
 
 export const utcDay = (d: Date) => d.toISOString().slice(0, 10);

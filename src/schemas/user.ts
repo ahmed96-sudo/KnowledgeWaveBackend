@@ -1,4 +1,4 @@
-// Appendix A of BACKEND_SPEC.md (from the frontend's src/lib/schemas/user.ts). The mock-only `AccountSchema`
+// Appendix A of API_CONTRACT.md (from the frontend's src/lib/schemas/user.ts). The mock-only `AccountSchema`
 // (clear-text password) is left out: the real account is the Prisma `User` model.
 import { z } from "zod";
 import { RoleSchema } from "./common.js";

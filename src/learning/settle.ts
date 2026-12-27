@@ -2,7 +2,7 @@ import type { Tx } from "../lib/prisma.js";
 import { BADGES, activeDays, bestStreak, levelFromXp, type Snapshot } from "./gamification.js";
 import { notify, texts } from "./notify.js";
 
-/** What an action changed, for the UI's toasts (BACKEND_SPEC §6.2). */
+/** What an action changed, for the UI's toasts (API_CONTRACT §6.2). */
 export type Effects = { xpGained: number; levelUp?: number; newBadges: string[]; certificateId?: string; courseCompleted?: string };
 
 /** The context of one learner action: it runs inside a transaction holding that learner's lock. */

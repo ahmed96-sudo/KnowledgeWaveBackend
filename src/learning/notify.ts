@@ -3,7 +3,7 @@ import type { Localized } from "../lib/localized.js";
 
 type Kind = "xp" | "badge" | "order" | "certificate" | "course" | "system";
 
-/** The notification texts of BACKEND_SPEC §6.3, in both languages. */
+/** The notification texts of API_CONTRACT §6.3, in both languages. */
 export const texts = {
   enrolled: (title: Localized) => ({
     title: { en: "You are enrolled!", ar: "تم تسجيلك في الدورة!" },

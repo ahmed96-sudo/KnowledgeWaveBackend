@@ -194,7 +194,7 @@ describe("categories, instructors, roadmaps, testimonials, reviews", () => {
   });
 });
 
-describe("visibility (BACKEND_SPEC §2.5)", () => {
+describe("visibility (API_CONTRACT §2.5)", () => {
   const slug = "react-from-scratch";
   afterEach(async () => {
     await prisma.course.update({ where: { slug }, data: { status: "published", deletedAt: null } });

@@ -22,7 +22,7 @@ type Visible = { slug: string; status: string; deletedAt: Date | null; instructo
 const isPublic = (c: Visible) => c.status === "published" && !c.deletedAt;
 
 /**
- * BACKEND_SPEC §2.5. Public courses: everyone. A draft/archived (not deleted) course: admin, the owning instructor or
+ * API_CONTRACT §2.5. Public courses: everyone. A draft/archived (not deleted) course: admin, the owning instructor or
  * an enrolled learner. A soft-deleted course: only learners who are enrolled (they keep access to what they bought).
  */
 export async function canView(c: Visible, viewer: Viewer): Promise<boolean> {

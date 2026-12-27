@@ -11,5 +11,5 @@ export const canonical = (v: unknown): unknown =>
         )
       : v;
 
-/** Canonical equality (BACKEND_SPEC §8.1). A missing value and `null` are the same ("did not exist"). */
+/** Canonical equality (API_CONTRACT §8.1). A missing value and `null` are the same ("did not exist"). */
 export const sameValue = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
